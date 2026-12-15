@@ -1,0 +1,142 @@
+"""OpenAI-compatible /v1/chat/completions adapter."""
+
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+
+import httpx
+
+from contextproof.config import ModelConfig
+from contextproof.errors import TargetError
+from contextproof.targets.base import BaseTarget, TargetRequest, TargetResponse
+
+
+class TransportError(TargetError):
+    """HTTP transport or status error carrying retry metadata."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after: float | None = None,
+        is_timeout: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.is_timeout = is_timeout
+
+
+class OpenAICompatibleTarget(BaseTarget):
+    """Adapter for OpenAI-compatible POST /v1/chat/completions endpoints."""
+
+    target_kind = "reader"
+
+    def __init__(
+        self,
+        config: ModelConfig,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.config = config
+        self._client = httpx.Client(
+            timeout=config.timeout_seconds,
+            verify=config.verify_tls,
+            follow_redirects=False,
+            transport=transport,
+        )
+
+    def endpoint_identity(self) -> str:
+        return f"openai-compatible:{self.config.base_url.rstrip('/')}:{self.config.model}"
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        api_key = os.environ.get(self.config.api_key_env, "")
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        return headers
+
+    def complete(self, request: TargetRequest) -> TargetResponse:
+        url = f"{self.config.base_url.rstrip('/')}/chat/completions"
+        if not url.endswith("/v1/chat/completions") and "/v1/" not in self.config.base_url:
+            url = f"{self.config.base_url.rstrip('/')}/v1/chat/completions"
+
+        payload: dict[str, Any] = {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": request.system_prompt},
+                {"role": "user", "content": request.user_prompt},
+            ],
+            "temperature": request.temperature,
+            "max_tokens": request.max_tokens,
+            "top_p": request.top_p,
+        }
+
+        start = time.perf_counter()
+        try:
+            resp = self._client.post(url, json=payload, headers=self._headers())
+        except httpx.TimeoutException as exc:
+            raise TransportError(f"Request timed out: {exc}", is_timeout=True) from exc
+        except httpx.HTTPError as exc:
+            raise TransportError(f"HTTP transport error: {exc}") from exc
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+
+        if len(resp.content) > self.config.max_response_bytes:
+            raise TransportError(
+                f"Response exceeded max_response_bytes ({self.config.max_response_bytes})",
+                status_code=resp.status_code,
+            )
+
+        if resp.status_code >= 400:
+            retry_after: float | None = None
+            ra_hdr = resp.headers.get("Retry-After")
+            if ra_hdr:
+                try:
+                    retry_after = float(ra_hdr)
+                except ValueError:
+                    retry_after = None
+            raise TransportError(
+                f"Endpoint returned HTTP {resp.status_code}",
+                status_code=resp.status_code,
+                retry_after=retry_after,
+            )
+
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise TransportError(
+                f"Invalid JSON response from endpoint: {exc}",
+                status_code=resp.status_code,
+            ) from exc
+
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise TransportError(
+                "Response missing non-empty 'choices' array",
+                status_code=resp.status_code,
+            )
+        msg = choices[0].get("message") or {}
+        content = msg.get("content")
+        if content is not None and not isinstance(content, str):
+            content = str(content)
+
+        usage = data.get("usage") or {}
+        in_tok = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        out_tok = usage.get("completion_tokens") if isinstance(usage, dict) else None
+
+        return TargetResponse(
+            answer_text=content,
+            evidence_ids=None,
+            retrieved_ids=None,
+            server_input_tokens=int(in_tok) if isinstance(in_tok, int) else None,
+            server_output_tokens=int(out_tok) if isinstance(out_tok, int) else None,
+            latency_ms=round(elapsed_ms, 2),
+            status_code=resp.status_code,
+            raw_payload=data,
+        )
+
+    def close(self) -> None:
+        self._client.close()
