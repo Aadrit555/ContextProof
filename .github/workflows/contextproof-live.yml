@@ -1,6 +1,8 @@
 name: ContextProof live smoke
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -8,6 +10,7 @@ permissions:
 
 jobs:
   live-smoke:
+    if: github.event_name == 'workflow_dispatch' || vars.CONTEXTPROOF_MODEL != ''
     runs-on: ubuntu-latest
     environment: contextproof-staging
     steps:
