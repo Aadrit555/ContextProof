@@ -240,6 +240,18 @@ def validate_config(
             raise ConfigError("application.url contains unresolved environment reference")
         warnings.append("application.url contains unresolved environment reference")
 
+    if config.application.enabled and not config.application.accepts_injected_context:
+        warnings.append(
+            "application.accepts_injected_context is false: controlled context will not be forwarded."
+        )
+        if config.application.request_template:
+            tpl_path = root / config.application.request_template
+            if tpl_path.exists() and "{{context}}" in tpl_path.read_text(encoding="utf-8"):
+                warnings.append(
+                    "application.request_template contains {{context}} which will be sent empty "
+                    "while accepts_injected_context is false."
+                )
+
     if config.model.context_limit < 512:
         raise ConfigError("model.context_limit must be at least 512 tokens")
 

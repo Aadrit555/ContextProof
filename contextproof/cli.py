@@ -262,6 +262,7 @@ def run(
             model_id=cfg.model.model,
             model_revision=cfg.model.model_revision,
             tokenizer=tok.tokenizer_identity(),
+            context_limit=cfg.model.context_limit,
             endpoint_identity=target.endpoint_identity(),
             generation_params=cfg.model.generation.model_dump(),
             target_mode=target_mode,
@@ -354,6 +355,7 @@ def run(
 def baseline_save(
     name: str = typer.Option("main", "--name", "-n", help="Baseline name."),
     run_id: str | None = typer.Option(None, "--run", "-r", help="Run ID or dir (defaults to latest)."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Explicit output baseline JSON path."),
     config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
 ) -> None:
     """Pin a completed run as a versioned JSON baseline."""
@@ -364,7 +366,12 @@ def baseline_save(
         target_ref: str | Path = run_id if run_id else (store.output_dir / "latest.json")
         manifest, plan_obj, results = store.load_run(target_ref)
         metrics = aggregate_metrics(results, plan_obj.total_requests, pricing=cfg.pricing)
-        out_path = base_dir / "baselines" / f"{name}.json"
+        if output is not None:
+            out_path = output
+        elif cfg.comparison.baseline_path:
+            out_path = (base_dir / cfg.comparison.baseline_path).parent / f"{name}.json"
+        else:
+            out_path = base_dir / "baselines" / f"{name}.json"
         save_baseline(out_path, manifest, metrics, results)
         typer.echo(f"Saved baseline to {out_path}")
     except ContextProofError as exc:
@@ -453,6 +460,7 @@ def positional_compare(
             corpus_hash=hash_sources(corpus),
             model_id=f"{prof_a.model} vs {prof_b.model}",
             tokenizer=tok.tokenizer_identity(),
+            context_limit=min(prof_a.context_limit, prof_b.context_limit),
             endpoint_identity=f"{prof_a.base_url} | {prof_b.base_url}",
             positional_profile_name=f"{prof_a.name}_vs_{prof_b.name}",
             positional_provenance=ProvenanceLevel.DECLARED,
