@@ -1,0 +1,52 @@
+project:
+  name: contextproof-example
+  version: 1
+
+suite:
+  path: ./suite.jsonl
+  corpus_dir: ./corpus
+
+model:
+  provider: openai-compatible
+  base_url: ${CONTEXTPROOF_BASE_URL}
+  model: ${CONTEXTPROOF_MODEL}
+  api_key_env: CONTEXTPROOF_API_KEY
+  tokenizer: tiktoken:cl100k_base
+  context_limit: 16384
+  timeout_seconds: 90
+  generation:
+    temperature: 0.0
+    max_tokens: 256
+
+experiment:
+  profile: pr-smoke
+  lengths: [0.50, 0.85]
+  positions: [0.10, 0.50, 0.90]
+  fillers: [neutral]
+  seed: 20261215
+
+application:
+  enabled: false
+  url: ${CONTEXTPROOF_APP_URL}
+  method: POST
+  request_template: ./app_request.json
+  answer_json_pointer: /answer
+  evidence_ids_json_pointer: /sources
+
+comparison:
+  baseline_path: ../baselines/main.json
+  expected_changes:
+    - model
+
+gate:
+  require_complete_coverage: true
+  fail_on_critical_case_regression: true
+  max_accuracy_drop: 0.05
+  max_evidence_recall_drop: 0.05
+  max_unsupported_answer_rate: 0.0
+
+report:
+  output_dir: ../artifacts
+  html: true
+  json: true
+  junit: true

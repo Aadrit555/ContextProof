@@ -1,0 +1,182 @@
+[
+  {
+    "source_id": "arch-gateway-v1",
+    "title": "API Gateway Timeout Policy",
+    "effective_date": "2026-03-01",
+    "revision": "v1",
+    "content": "Ingress gateway upstream read timeout is fixed at 45 seconds for synchronous REST routes. WebSocket upgrade handshakes use a separate 10-second negotiation window.",
+    "evidence_blocks": {
+      "gw-timeout": "Ingress gateway upstream read timeout is fixed at 45 seconds for synchronous REST routes."
+    }
+  },
+  {
+    "source_id": "sec-rotation-2026",
+    "title": "Credential Renewal Mandate",
+    "effective_date": "2026-04-10",
+    "revision": "v2",
+    "content": "Service-to-service signing certificates must be swapped for fresh credentials every 30 days under automated Vault leases. Manual emergency tokens expire after 12 hours.",
+    "evidence_blocks": {
+      "cert-cadence": "Service-to-service signing certificates must be swapped for fresh credentials every 30 days under automated Vault leases."
+    }
+  },
+  {
+    "source_id": "ops-backup-eu",
+    "title": "European Snapshot Schedule",
+    "effective_date": "2026-02-20",
+    "revision": "v1",
+    "content": "Primary PostgreSQL clusters in Frankfurt replicate asynchronously to Zurich and retain encrypted nightly snapshots for 180 days.",
+    "evidence_blocks": {
+      "eu-retention": "retain encrypted nightly snapshots for 180 days."
+    }
+  },
+  {
+    "source_id": "svc-billing-owner",
+    "title": "Service Ownership Registry — Billing",
+    "effective_date": "2026-05-01",
+    "revision": "v1",
+    "content": "The ledger-reconciler microservice is owned by Team Aurora. All PagerDuty escalations for Team Aurora route to channel #oncall-aurora-ledger.",
+    "evidence_blocks": {
+      "billing-owner": "The ledger-reconciler microservice is owned by Team Aurora.",
+      "aurora-channel": "All PagerDuty escalations for Team Aurora route to channel #oncall-aurora-ledger."
+    }
+  },
+  {
+    "source_id": "oncall-escalation-v1",
+    "title": "Incident Escalation Matrix",
+    "effective_date": "2026-05-02",
+    "revision": "v1",
+    "content": "Channel #oncall-aurora-ledger pages primary engineer Priya Nair during odd weeks and Marcus Vance during even weeks. Sev-1 incidents require acknowledging within 5 minutes.",
+    "evidence_blocks": {
+      "oncall-priya": "Channel #oncall-aurora-ledger pages primary engineer Priya Nair during odd weeks"
+    }
+  },
+  {
+    "source_id": "dc-east-quota",
+    "title": "East Datacenter Compute Quota",
+    "effective_date": "2026-06-01",
+    "revision": "v1",
+    "content": "Cluster East-A is allocated 64 H100 GPUs for batch training. Production inference pools in East-A are capped at 16 H100 GPUs.",
+    "evidence_blocks": {
+      "east-inference": "Production inference pools in East-A are capped at 16 H100 GPUs."
+    }
+  },
+  {
+    "source_id": "dc-west-quota",
+    "title": "West Datacenter Compute Quota",
+    "effective_date": "2026-06-01",
+    "revision": "v1",
+    "content": "Production inference pools in West-B are capped at 24 H100 GPUs, with 8 reserved for canary rollouts.",
+    "evidence_blocks": {
+      "west-inference": "Production inference pools in West-B are capped at 24 H100 GPUs"
+    }
+  },
+  {
+    "source_id": "release-gate-v1",
+    "title": "Release Sign-off Rules",
+    "effective_date": "2026-05-12",
+    "revision": "v1",
+    "content": "Deployments to production-canary require sign-off from the Platform Reliability lead. The Platform Reliability lead role is currently held by Elena Rostova.",
+    "evidence_blocks": {
+      "canary-approver": "Deployments to production-canary require sign-off from the Platform Reliability lead.",
+      "lead-elena": "The Platform Reliability lead role is currently held by Elena Rostova."
+    }
+  },
+  {
+    "source_id": "runbook-v2",
+    "title": "Deployment Runbook (Superseded)",
+    "effective_date": "2025-11-01",
+    "revision": "v2",
+    "content": "Approved primary deployment region is us-east-1. Legacy workloads may remain in eu-west-1 until Q1.",
+    "evidence_blocks": {
+      "runbook-v2-region": "Approved primary deployment region is us-east-1."
+    }
+  },
+  {
+    "source_id": "runbook-v3",
+    "title": "Deployment Runbook (Current)",
+    "effective_date": "2026-07-01",
+    "revision": "v3",
+    "content": "Approved primary deployment region is ap-south-1 following the July 2026 residency migration. All new services must target ap-south-1.",
+    "evidence_blocks": {
+      "runbook-v3-region": "Approved primary deployment region is ap-south-1"
+    }
+  },
+  {
+    "source_id": "rate-limit-v1",
+    "title": "Public API Rate Limits (Old)",
+    "effective_date": "2025-09-15",
+    "revision": "v1",
+    "content": "Anonymous tier clients are limited to 120 requests per minute per IP address.",
+    "evidence_blocks": {
+      "rl-v1": "Anonymous tier clients are limited to 120 requests per minute"
+    }
+  },
+  {
+    "source_id": "rate-limit-v2",
+    "title": "Public API Rate Limits (Current)",
+    "effective_date": "2026-08-01",
+    "revision": "v2",
+    "content": "Effective August 2026, anonymous tier clients are limited to 60 requests per minute per IP address due to bot mitigation.",
+    "evidence_blocks": {
+      "rl-v2": "anonymous tier clients are limited to 60 requests per minute"
+    }
+  },
+  {
+    "source_id": "tls-policy-2025",
+    "title": "Transport Security Standard (2025)",
+    "effective_date": "2025-01-10",
+    "revision": "v1",
+    "content": "Minimum accepted protocol version for external load balancers is TLS 1.2.",
+    "evidence_blocks": {
+      "tls-v1": "Minimum accepted protocol version for external load balancers is TLS 1.2."
+    }
+  },
+  {
+    "source_id": "tls-policy-2026",
+    "title": "Transport Security Standard (2026)",
+    "effective_date": "2026-09-01",
+    "revision": "v2",
+    "content": "Effective September 2026, external load balancers must enforce a minimum protocol version of TLS 1.3.",
+    "evidence_blocks": {
+      "tls-v2": "minimum protocol version of TLS 1.3."
+    }
+  },
+  {
+    "source_id": "cache-config-prod",
+    "title": "Redis Production Cluster Spec",
+    "effective_date": "2026-06-15",
+    "revision": "v1",
+    "content": "Production session cache uses TTL of 3600 seconds on shard group A. Staging sandbox cache uses TTL of 300 seconds, and load-test harness cache uses TTL of 60 seconds.",
+    "evidence_blocks": {
+      "prod-ttl": "Production session cache uses TTL of 3600 seconds on shard group A."
+    }
+  },
+  {
+    "source_id": "sla-enterprise",
+    "title": "Enterprise vs Standard Support SLA",
+    "effective_date": "2026-06-20",
+    "revision": "v1",
+    "content": "Enterprise tier uptime commitment is 99.99%. Standard tier uptime commitment is 99.9%. Internal sandbox environments carry no uptime SLA.",
+    "evidence_blocks": {
+      "ent-sla": "Enterprise tier uptime commitment is 99.99%."
+    }
+  },
+  {
+    "source_id": "port-registry",
+    "title": "Internal Service Port Registry",
+    "effective_date": "2026-06-25",
+    "revision": "v1",
+    "content": "Metrics exporter listens on port 9102. Health probe endpoint listens on port 8081. Admin gRPC diagnostics socket listens on port 9443.",
+    "evidence_blocks": {
+      "metrics-port": "Metrics exporter listens on port 9102."
+    }
+  },
+  {
+    "source_id": "misc-cafeteria",
+    "title": "Campus Facilities Notice",
+    "effective_date": "2026-07-05",
+    "revision": "v1",
+    "content": "Building 4 cafeteria serves lunch from 11:30 to 14:00 local time. Visitor parking badges must be returned at the main lobby desk.",
+    "evidence_blocks": {}
+  }
+]

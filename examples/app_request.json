@@ -1,0 +1,8 @@
+{
+  "question": "{{question}}",
+  "context": "{{context}}",
+  "metadata": {
+    "case_id": "{{case_id}}",
+    "variant_key": "{{variant_key}}"
+  }
+}
