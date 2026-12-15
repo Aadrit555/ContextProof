@@ -76,6 +76,11 @@
       <td>{{ "exposed" if metrics.evidence_recall is not none else "not exposed by target" }}</td>
     </tr>
     <tr>
+      <td>Retrieval Recall</td>
+      <td>{{ "%.4f"|format(metrics.retrieval_recall) if metrics.retrieval_recall is not none else "unavailable" }}</td>
+      <td>{{ "exposed" if metrics.retrieval_recall is not none else "not exposed by target" }}</td>
+    </tr>
+    <tr>
       <td>Correct Abstention Rate</td>
       <td>{{ "%.2f%%"|format(metrics.correct_abstention_rate.value * 100) if metrics.correct_abstention_rate.value is not none else "unavailable" }}</td>
       <td>{{ metrics.correct_abstention_rate.numerator }} / {{ metrics.correct_abstention_rate.denominator }}</td>

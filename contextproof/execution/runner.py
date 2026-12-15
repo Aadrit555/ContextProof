@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 from contextproof.context.matrix import build_variant_context
+from contextproof.evaluation.metrics import grade_results
 from contextproof.execution.retry import retry_allowed
 from contextproof.execution.store import RunStore
 from contextproof.models import (
@@ -125,9 +126,7 @@ def execute_plan(
                 final_error = f"{type(exc).__name__}: {exc}"
                 break
 
-        raw_answer = None
-        if response is not None:
-            raw_answer = "[REDACTED]" if redact_raw_responses else response.answer_text
+        raw_answer = response.answer_text if response is not None else None
 
         result = VariantResult(
             run_id=manifest.run_id,
@@ -150,9 +149,16 @@ def execute_plan(
             execution_error=final_error,
             raw_answer=raw_answer,
             returned_evidence_ids=response.evidence_ids if response else None,
+            retrieved_evidence_ids=response.retrieved_ids if response else None,
             latency_ms=response.latency_ms if response else None,
             timestamp=datetime.now(UTC).isoformat(),
         )
+        # Grade against the unredacted answer before persisting any redaction
+        grade_results([result], cases_by_id)
+        if redact_raw_responses and response is not None:
+            result.raw_answer = "[REDACTED]"
+            if result.answer_grade is not None and result.answer_grade.normalized_actual is not None:
+                result.answer_grade.normalized_actual = "[REDACTED]"
         store.write_result(result)
         results.append(result)
 

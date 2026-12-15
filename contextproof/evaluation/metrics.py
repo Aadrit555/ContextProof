@@ -27,6 +27,9 @@ def grade_results(
     for res in results:
         if res.execution_error is not None:
             continue
+        # Preserve pre-computed grades when raw_answer was already redacted after execution
+        if res.raw_answer == "[REDACTED]" and res.answer_grade is not None:
+            continue
         case = cases_by_id[res.case_id]
         res.format_grade = grade_format(res.raw_answer, case.answer_contract)
         res.abstention_grade = grade_abstention(
@@ -45,6 +48,10 @@ def grade_results(
             )
         res.evidence_grade = grade_evidence(
             res.returned_evidence_ids,
+            case.required_evidence_ids if case.answerable else [],
+        )
+        res.retrieval_grade = grade_evidence(
+            res.retrieved_evidence_ids,
             case.required_evidence_ids if case.answerable else [],
         )
     return results
@@ -133,6 +140,13 @@ def aggregate_metrics(
         else None
     )
 
+    ret_items = [r.retrieval_grade for r in completed if r.retrieval_grade and r.retrieval_grade.available]
+    ret_rec = (
+        round(statistics.mean(e.recall for e in ret_items if e.recall is not None), 4)
+        if ret_items
+        else None
+    )
+
     unanswerable = [
         r for r in completed
         if r.abstention_grade is not None and r.abstention_grade.applicable and not r.abstention_grade.false_refusal
@@ -183,6 +197,7 @@ def aggregate_metrics(
         evidence_precision=ev_prec,
         evidence_recall=ev_rec,
         evidence_exact_rate=ev_exact,
+        retrieval_recall=ret_rec,
         correct_abstention_rate=RatioMetric.from_counts(correct_abstain, len(unanswerable)),
         unsupported_answer_rate=RatioMetric.from_counts(unsupported, len(unanswerable)),
         false_refusal_rate=RatioMetric.from_counts(false_refusals, len(answerable_scored)),

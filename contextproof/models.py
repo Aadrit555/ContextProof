@@ -260,10 +260,12 @@ class VariantResult(BaseModel):
     execution_error: str | None = None
     raw_answer: str | None = None
     returned_evidence_ids: list[str] | None = None
+    retrieved_evidence_ids: list[str] | None = None
     latency_ms: float | None = None
     answer_grade: AnswerGrade | None = None
     format_grade: FormatGrade | None = None
     evidence_grade: EvidenceGrade | None = None
+    retrieval_grade: EvidenceGrade | None = None
     abstention_grade: AbstentionGrade | None = None
     timestamp: str
 
@@ -289,6 +291,7 @@ class AggregatedMetrics(BaseModel):
     evidence_precision: float | None = None
     evidence_recall: float | None = None
     evidence_exact_rate: RatioMetric | None = None
+    retrieval_recall: float | None = None
     correct_abstention_rate: RatioMetric
     unsupported_answer_rate: RatioMetric
     false_refusal_rate: RatioMetric
@@ -353,6 +356,7 @@ class RunManifest(BaseModel):
     model_id: str
     model_revision: str | None = None
     tokenizer: TokenizerIdentity
+    context_limit: int | None = None
     endpoint_identity: str
     positional_profile_name: str | None = None
     positional_provenance: ProvenanceLevel = ProvenanceLevel.DECLARED
