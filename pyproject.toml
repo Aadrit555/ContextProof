@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "contextproof"
+version = "0.1.0"
+description = "CI/CD-first long-context evaluation and regression-testing tool for LLM applications"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+  { name = "ContextProof Contributors" }
+]
+dependencies = [
+  "typer>=0.12.0",
+  "pydantic>=2.7.0",
+  "pyyaml>=6.0.1",
+  "httpx>=0.27.0",
+  "jinja2>=3.1.4",
+  "tiktoken>=0.7.0",
+]
+
+[project.optional-dependencies]
+hf = [
+  "transformers>=4.41.0",
+]
+dev = [
+  "pytest>=8.2.0",
+  "ruff>=0.6.0",
+  "build>=1.2.1",
+]
+
+[project.scripts]
+contextproof = "contextproof.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["contextproof"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

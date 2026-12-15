@@ -1,0 +1,29 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Artifacts & local runs
+artifacts/
+baselines/
+runs/
+*.sqlite
+*.db
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Env files
+.env
+.env.*
