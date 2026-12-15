@@ -67,4 +67,33 @@ def check_compatibility(
             f"Target mode mismatch: baseline={baseline.target_mode}, "
             f"candidate={candidate.target_mode}"
         )
+    base_tok = (baseline.tokenizer.backend, baseline.tokenizer.name, baseline.tokenizer.revision)
+    cand_tok = (candidate.tokenizer.backend, candidate.tokenizer.name, candidate.tokenizer.revision)
+    if base_tok != cand_tok and "tokenizer" not in allowed:
+        reasons.append(
+            f"Tokenizer mismatch (not declared in expected_changes): "
+            f"baseline={base_tok}, candidate={cand_tok}"
+        )
+    if (
+        baseline.context_limit is not None
+        and candidate.context_limit is not None
+        and baseline.context_limit != candidate.context_limit
+        and "context_limit" not in allowed
+    ):
+        reasons.append(
+            f"Context limit mismatch (not declared in expected_changes): "
+            f"baseline={baseline.context_limit}, candidate={candidate.context_limit}"
+        )
+    if (
+        baseline.generation_params
+        and candidate.generation_params
+        and baseline.generation_params != candidate.generation_params
+        and "generation" not in allowed
+    ):
+        reasons.append("Generation parameters mismatch (not declared in expected_changes)")
+    if baseline.model_id != candidate.model_id and "model" not in allowed:
+        reasons.append(
+            f"Model mismatch (not declared in expected_changes): "
+            f"baseline={baseline.model_id}, candidate={candidate.model_id}"
+        )
     return len(reasons) == 0, reasons
