@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.jpg" alt="ContextProof — Test. Diagnose. Ship with Confidence." width="820" />
+  <img src="docs/assets/banner.jpg" alt="ContextProof — Test. Diagnose. Ship with Confidence." width="220" />
 </p>
 
 # ContextProof
