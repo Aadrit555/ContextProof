@@ -1,4 +1,4 @@
-d"""Result grading orchestrator and slice-based metrics aggregator."""
+"""Result grading orchestrator and slice-based metrics aggregator."""
 
 from __future__ import annotations
 

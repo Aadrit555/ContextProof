@@ -1,4 +1,4 @@
- """JUnit XML report generator from canonical VariantResult records."""
+"""JUnit XML report generator from canonical VariantResult records."""
 
 from __future__ import annotations
 
