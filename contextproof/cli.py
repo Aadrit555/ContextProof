@@ -58,7 +58,7 @@ def _load_and_prepare(
     config_path: Path, *, strict_env: bool = False
 ) -> tuple[object, list[str], dict, list]:
     cfg = load_config(config_path)
-    cfg, unresolved = resolve_env_refs(cfg, strict=strict_env)
+    cfg, unresolved = resolve_env_refs(cfg, strict=False)
     base_dir = config_path.resolve().parent
     warnings = validate_config(cfg, base_dir=base_dir, require_resolved_model=strict_env)
     corpus = load_source_manifest(base_dir / cfg.suite.corpus_dir)
