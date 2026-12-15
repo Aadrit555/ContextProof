@@ -158,17 +158,18 @@ def test_end_to_end_reader_mock_transport_and_reports(tmp_path: Path) -> None:
     assert v_reg.exit_code == 1
 
 
-def test_http_application_target_extracts_evidence() -> None:
+def test_http_application_target_extracts_evidence(tmp_path: Path) -> None:
     def app_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
-            json={"answer": "45", "sources": ["gw-timeout"]},
+            json={"answer": "45", "sources": ["gw-timeout"], "retrieved": ["gw-timeout"]},
         )
 
     app_cfg = ApplicationConfig(
         enabled=True,
         url="https://app.example.com/ask",
         allowed_hosts=["app.example.com"],
+        retrieved_ids_json_pointer="/retrieved",
         accepts_injected_context=True,
     )
     target = HttpApplicationTarget(app_cfg, transport=httpx.MockTransport(app_handler))
@@ -186,6 +187,100 @@ def test_http_application_target_extracts_evidence() -> None:
     )
     assert resp.answer_text == "45"
     assert resp.evidence_ids == ["gw-timeout"]
+    assert resp.retrieved_ids == ["gw-timeout"]
+
+    # Also verify retrieved_ids + redact_raw_responses end-to-end in execute_plan
+    corpus = load_source_manifest(REPO_ROOT / "examples" / "corpus")
+    cases = load_suite(REPO_ROOT / "examples" / "suite.jsonl")
+    cases_by_id = {c.case_id: c for c in cases}
+    tok = load_tokenizer("tiktoken:cl100k_base")
+    cfg = load_config(REPO_ROOT / "examples" / "contextproof.yaml")
+    cfg.model.context_limit = 2048
+    plan = build_run_plan(cfg, [cases_by_id["SF-001"]], corpus, tok.tokenizer_identity(), profile_override="pr-smoke")
+    store = RunStore(tmp_path / "artifacts")
+    manifest = RunManifest(
+        run_id="run-app-redact",
+        created_at="2026-12-15T00:00:00Z",
+        status=RunStatus.RUNNING,
+        config_hash="c1",
+        suite_hash=hash_suite(cases),
+        corpus_hash=hash_sources(corpus),
+        model_id="app",
+        tokenizer=tok.tokenizer_identity(),
+        endpoint_identity=target.endpoint_identity(),
+        target_mode="application",
+    )
+    store.create_run(manifest, plan)
+    results = execute_plan(
+        plan=plan,
+        manifest=manifest,
+        cases_by_id=cases_by_id,
+        corpus=corpus,
+        tokenizer=tok,
+        target=target,
+        store=store,
+        seed=20261215,
+        max_tokens=256,
+        temperature=0.0,
+        top_p=1.0,
+        redact_raw_responses=True,
+    )
+    assert all(r.raw_answer == "[REDACTED]" for r in results)
+    assert all(r.answer_grade is not None and r.answer_grade.passed for r in results)
+    assert all(r.retrieved_evidence_ids == ["gw-timeout"] for r in results)
+    metrics = aggregate_metrics(results, plan.total_requests)
+    assert metrics.answer_accuracy.value == 1.0
+    assert metrics.retrieval_recall == 1.0
+
+
+def test_cli_baseline_save_matches_comparison_path(tmp_path: Path) -> None:
+    runner = CliRunner()
+    proj = tmp_path / "proj"
+    cfg_dir = proj / "examples"
+    cfg_dir.mkdir(parents=True)
+    (cfg_dir / "corpus").mkdir()
+    (cfg_dir / "corpus" / "manifest.json").write_text(
+        '[{"source_id": "s1", "content": "45", "evidence_blocks": {"e1": "45"}}]',
+        encoding="utf-8",
+    )
+    (cfg_dir / "suite.jsonl").write_text(
+        '{"case_id":"SF-1","task_family":"single_fact","question":"q","answerable":true,'
+        '"answer_contract":{"type":"integer","value":45},'
+        '"required_evidence_ids":["e1"],"source_ids":["s1"]}\n',
+        encoding="utf-8",
+    )
+    cfg_path = cfg_dir / "contextproof.yaml"
+    cfg_path.write_text(
+        "project:\n  name: p\nsuite:\n  path: ./suite.jsonl\n  corpus_dir: ./corpus\n"
+        "model:\n  base_url: http://x\n  model: m\n"
+        "comparison:\n  baseline_path: ../baselines/main.json\n"
+        "report:\n  output_dir: ../artifacts\n",
+        encoding="utf-8",
+    )
+    # Seed a completed run in artifacts/
+    corpus = load_source_manifest(cfg_dir / "corpus")
+    cases = load_suite(cfg_dir / "suite.jsonl")
+    tok = load_tokenizer("tiktoken:cl100k_base")
+    cfg = load_config(cfg_path)
+    plan = build_run_plan(cfg, cases, corpus, tok.tokenizer_identity())
+    store = RunStore(proj / "artifacts")
+    manifest = RunManifest(
+        run_id="run-1",
+        created_at="2026-12-15T00:00:00Z",
+        status=RunStatus.COMPLETED,
+        config_hash="c",
+        suite_hash=hash_suite(cases),
+        corpus_hash=hash_sources(corpus),
+        model_id="m",
+        tokenizer=tok.tokenizer_identity(),
+        endpoint_identity="mock",
+    )
+    store.create_run(manifest, plan)
+    store.finalize_run(manifest, RunStatus.COMPLETED)
+
+    res = runner.invoke(app, ["baseline", "save", "--name", "main", "--config", str(cfg_path)])
+    assert res.exit_code == 0
+    assert (proj / "baselines" / "main.json").exists()
 
 
 def test_cli_init_validate_plan_doctor(tmp_path: Path) -> None:

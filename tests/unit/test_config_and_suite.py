@@ -62,3 +62,30 @@ def test_suite_rejects_unknown_source(tmp_path: Path) -> None:
     cases = load_suite(suite_file)
     with pytest.raises(ValidationError, match="unknown source_id"):
         validate_suite(cases, corpus)
+
+
+def test_app_context_injection_warning(tmp_path: Path) -> None:
+    (tmp_path / "corpus").mkdir()
+    (tmp_path / "corpus" / "manifest.json").write_text(
+        '[{"source_id": "s1", "content": "hello", "evidence_blocks": {"e1": "hello"}}]',
+        encoding="utf-8",
+    )
+    (tmp_path / "suite.jsonl").write_text(
+        '{"case_id":"C1","task_family":"single_fact","question":"q","answerable":true,'
+        '"answer_contract":{"type":"string_exact","value":"hello"},'
+        '"required_evidence_ids":["e1"],"source_ids":["s1"]}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "tpl.json").write_text('{"question":"{{question}}","context":"{{context}}"}', encoding="utf-8")
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_path.write_text(
+        "project:\n  name: x\nsuite:\n  path: ./suite.jsonl\n  corpus_dir: ./corpus\n"
+        "model:\n  base_url: http://x\n  model: m\n"
+        "application:\n  enabled: true\n  url: https://app.example.com/ask\n"
+        "  request_template: ./tpl.json\n  accepts_injected_context: false\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(cfg_path)
+    warnings = validate_config(cfg, base_dir=tmp_path)
+    assert any("accepts_injected_context is false" in w for w in warnings)
+    assert any("{{context}}" in w for w in warnings)

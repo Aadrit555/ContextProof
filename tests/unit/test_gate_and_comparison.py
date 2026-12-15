@@ -24,7 +24,15 @@ from contextproof.models import (
 )
 
 
-def _make_manifest(run_id: str, suite_hash: str = "sh1") -> RunManifest:
+def _make_manifest(
+    run_id: str,
+    suite_hash: str = "sh1",
+    *,
+    tokenizer_name: str = "cl100k_base",
+    context_limit: int = 16384,
+    model_id: str = "test-model",
+    generation_params: dict | None = None,
+) -> RunManifest:
     return RunManifest(
         run_id=run_id,
         created_at="2026-12-15T00:00:00Z",
@@ -32,8 +40,10 @@ def _make_manifest(run_id: str, suite_hash: str = "sh1") -> RunManifest:
         config_hash="ch1",
         suite_hash=suite_hash,
         corpus_hash="coh1",
-        model_id="test-model",
-        tokenizer=TokenizerIdentity(backend="tiktoken", name="cl100k_base"),
+        model_id=model_id,
+        tokenizer=TokenizerIdentity(backend="tiktoken", name=tokenizer_name),
+        context_limit=context_limit,
+        generation_params=generation_params or {"temperature": 0.0, "max_tokens": 256},
         endpoint_identity="mock",
     )
 
@@ -117,3 +127,41 @@ def test_gate_pass_block_inconclusive_error(tmp_path: Path) -> None:
     v_err = evaluate_policy(err_metrics, None, policy)
     assert v_err.status == VerdictStatus.ERROR
     assert v_err.exit_code == 3
+
+    # 5. Compatibility checks catch accidental tokenizer/context_limit/generation/model drift
+    comp_tok = calculate_deltas(
+        base_art,
+        _make_manifest("cand-tok", tokenizer_name="o200k_base"),
+        cand_pass_metrics,
+        cand_pass_res,
+    )
+    assert comp_tok.compatible is False
+    assert any("Tokenizer mismatch" in r for r in comp_tok.incompatibility_reasons)
+
+    comp_ctx = calculate_deltas(
+        base_art,
+        _make_manifest("cand-ctx", context_limit=8192),
+        cand_pass_metrics,
+        cand_pass_res,
+    )
+    assert comp_ctx.compatible is False
+    assert any("Context limit mismatch" in r for r in comp_ctx.incompatibility_reasons)
+
+    comp_gen = calculate_deltas(
+        base_art,
+        _make_manifest("cand-gen", generation_params={"temperature": 0.7, "max_tokens": 256}),
+        cand_pass_metrics,
+        cand_pass_res,
+    )
+    assert comp_gen.compatible is False
+    assert any("Generation parameters mismatch" in r for r in comp_gen.incompatibility_reasons)
+
+    # Intentional model change succeeds when declared in expected_changes
+    comp_model_ok = calculate_deltas(
+        base_art,
+        _make_manifest("cand-model", model_id="new-model"),
+        cand_pass_metrics,
+        cand_pass_res,
+        expected_changes=["model"],
+    )
+    assert comp_model_ok.compatible is True
