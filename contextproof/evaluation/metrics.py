@@ -174,10 +174,10 @@ def aggregate_metrics(
         by_fill[r.filler_profile.value].append(r)
 
     return AggregatedMetrics(
-        total_planned=total_planned,
+        total_planned=effective_planned,
         total_completed=len(completed),
         total_errors=len(errors),
-        coverage_ratio=round(len(completed) / total_planned, 4) if total_planned > 0 else 0.0,
+        coverage_ratio=round(len(completed) / effective_planned, 4) if effective_planned > 0 else 0.0,
         answer_accuracy=RatioMetric.from_counts(ans_passed, len(answerable_scored)),
         format_validity=RatioMetric.from_counts(fmt_passed, len(fmt_items)),
         evidence_precision=ev_prec,
