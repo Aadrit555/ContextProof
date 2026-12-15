@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/banner.jpg" alt="ContextProof — Test. Diagnose. Ship with Confidence." width="820" />
+</p>
+
 # ContextProof
 
 **CI/CD-first long-context evaluation and regression testing for LLM applications.**
