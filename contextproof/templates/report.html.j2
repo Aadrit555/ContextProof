@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ContextProof Report — {{ manifest.run_id }}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 2rem auto; max-width: 1100px; color: #1f2937; line-height: 1.5; padding: 0 1rem; }
+  h1, h2 { border-bottom: 1px solid #e5e7eb; padding-bottom: 0.3rem; }
+  .badge { display: inline-block; padding: 0.25rem 0.7rem; border-radius: 4px; font-weight: 700; color: #fff; }
+  .PASS { background: #15803d; }
+  .BLOCK { background: #b91c1c; }
+  .INCONCLUSIVE { background: #b45309; }
+  .ERROR { background: #7f1d1d; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.92rem; }
+  th, td { border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; text-align: left; }
+  th { background: #f3f4f6; }
+  code { background: #f3f4f6; padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.88em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; margin: 1rem 0; }
+  .card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 0.8rem; background: #fafafa; }
+  .muted { color: #6b7280; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+  <h1>ContextProof Evaluation Report</h1>
+
+  <!-- 1. Verdict and Summary -->
+  <p>
+    <span class="badge {{ verdict.status.value }}">{{ verdict.status.value }}</span>
+    <strong>Exit Code:</strong> {{ verdict.exit_code }}
+    {% if verdict.advisory_mode %}(Advisory Mode){% endif %}
+  </p>
+  <ul>
+    {% for r in verdict.reasons %}<li>{{ r }}</li>{% endfor %}
+  </ul>
+
+  <!-- 2. Run Metadata -->
+  <h2>Run Metadata &amp; Compatibility</h2>
+  <table>
+    <tr><th>Run ID</th><td><code>{{ manifest.run_id }}</code></td><th>Target Mode</th><td>{{ manifest.target_mode }}</td></tr>
+    <tr><th>Model</th><td><code>{{ manifest.model_id }}</code></td><th>Tokenizer</th><td><code>{{ manifest.tokenizer.backend }}:{{ manifest.tokenizer.name }}</code></td></tr>
+    <tr><th>Endpoint</th><td><code>{{ manifest.endpoint_identity }}</code></td><th>Positional Profile</th><td>{{ manifest.positional_profile_name or "default" }} ({{ manifest.positional_provenance.value }})</td></tr>
+    <tr><th>Created</th><td>{{ manifest.created_at }}</td><th>Completed</th><td>{{ manifest.completed_at or "N/A" }}</td></tr>
+  </table>
+
+  <!-- 3. Plan & Coverage -->
+  <h2>Plan &amp; Coverage</h2>
+  <div class="grid">
+    <div class="card"><strong>Planned Requests</strong><br>{{ metrics.total_planned }}</div>
+    <div class="card"><strong>Completed</strong><br>{{ metrics.total_completed }}</div>
+    <div class="card"><strong>Execution Errors</strong><br>{{ metrics.total_errors }}</div>
+    <div class="card"><strong>Coverage</strong><br>{{ "%.1f%%"|format(metrics.coverage_ratio * 100) }}</div>
+  </div>
+
+  <!-- 4. Overall Metrics -->
+  <h2>Overall Metrics</h2>
+  <table>
+    <tr><th>Metric</th><th>Value</th><th>Numerator / Denominator</th></tr>
+    <tr>
+      <td>Answer Accuracy</td>
+      <td>{{ "%.2f%%"|format(metrics.answer_accuracy.value * 100) if metrics.answer_accuracy.value is not none else "unavailable" }}</td>
+      <td>{{ metrics.answer_accuracy.numerator }} / {{ metrics.answer_accuracy.denominator }}</td>
+    </tr>
+    <tr>
+      <td>Format Validity</td>
+      <td>{{ "%.2f%%"|format(metrics.format_validity.value * 100) if metrics.format_validity.value is not none else "unavailable" }}</td>
+      <td>{{ metrics.format_validity.numerator }} / {{ metrics.format_validity.denominator }}</td>
+    </tr>
+    <tr>
+      <td>Evidence Precision</td>
+      <td>{{ "%.4f"|format(metrics.evidence_precision) if metrics.evidence_precision is not none else "unavailable" }}</td>
+      <td>{{ "exposed" if metrics.evidence_precision is not none else "not exposed by target" }}</td>
+    </tr>
+    <tr>
+      <td>Evidence Recall</td>
+      <td>{{ "%.4f"|format(metrics.evidence_recall) if metrics.evidence_recall is not none else "unavailable" }}</td>
+      <td>{{ "exposed" if metrics.evidence_recall is not none else "not exposed by target" }}</td>
+    </tr>
+    <tr>
+      <td>Correct Abstention Rate</td>
+      <td>{{ "%.2f%%"|format(metrics.correct_abstention_rate.value * 100) if metrics.correct_abstention_rate.value is not none else "unavailable" }}</td>
+      <td>{{ metrics.correct_abstention_rate.numerator }} / {{ metrics.correct_abstention_rate.denominator }}</td>
+    </tr>
+    <tr>
+      <td>Unsupported Answer Rate</td>
+      <td>{{ "%.2f%%"|format(metrics.unsupported_answer_rate.value * 100) if metrics.unsupported_answer_rate.value is not none else "unavailable" }}</td>
+      <td>{{ metrics.unsupported_answer_rate.numerator }} / {{ metrics.unsupported_answer_rate.denominator }}</td>
+    </tr>
+    <tr>
+      <td>False Refusal Rate</td>
+      <td>{{ "%.2f%%"|format(metrics.false_refusal_rate.value * 100) if metrics.false_refusal_rate.value is not none else "unavailable" }}</td>
+      <td>{{ metrics.false_refusal_rate.numerator }} / {{ metrics.false_refusal_rate.denominator }}</td>
+    </tr>
+  </table>
+
+  <!-- 5-8. Slices -->
+  <h2>Context-Length Curve</h2>
+  <table>
+    <tr><th>Length Ratio</th><th>Completed / Total</th><th>Passed</th><th>Accuracy</th></tr>
+    {% for k, s in metrics.by_length_ratio.items() %}
+    <tr><td>{{ k }}</td><td>{{ s.completed }} / {{ s.total }}</td><td>{{ s.passed }}</td><td>{{ "%.2f%%"|format(s.accuracy * 100) if s.accuracy is not none else "unavailable" }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Evidence-Position Slices</h2>
+  <table>
+    <tr><th>Requested Position</th><th>Completed / Total</th><th>Passed</th><th>Accuracy</th></tr>
+    {% for k, s in metrics.by_position.items() %}
+    <tr><td>{{ k }}</td><td>{{ s.completed }} / {{ s.total }}</td><td>{{ s.passed }}</td><td>{{ "%.2f%%"|format(s.accuracy * 100) if s.accuracy is not none else "unavailable" }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Filler / Distractor Comparison</h2>
+  <table>
+    <tr><th>Filler Profile</th><th>Completed / Total</th><th>Passed</th><th>Accuracy</th></tr>
+    {% for k, s in metrics.by_filler.items() %}
+    <tr><td>{{ k }}</td><td>{{ s.completed }} / {{ s.total }}</td><td>{{ s.passed }}</td><td>{{ "%.2f%%"|format(s.accuracy * 100) if s.accuracy is not none else "unavailable" }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Task-Family Breakdown</h2>
+  <table>
+    <tr><th>Task Family</th><th>Completed / Total</th><th>Passed</th><th>Accuracy</th></tr>
+    {% for k, s in metrics.by_task_family.items() %}
+    <tr><td>{{ k }}</td><td>{{ s.completed }} / {{ s.total }}</td><td>{{ s.passed }}</td><td>{{ "%.2f%%"|format(s.accuracy * 100) if s.accuracy is not none else "unavailable" }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <!-- 9. Baseline Comparison -->
+  <h2>Baseline vs. Candidate Paired Comparison</h2>
+  {% if comparison %}
+  <p><strong>Compatible:</strong> {{ comparison.compatible }} | <strong>Paired Variants:</strong> {{ comparison.paired_count }} | <strong>Accuracy Delta:</strong> {{ comparison.accuracy_delta if comparison.accuracy_delta is not none else "unavailable" }}</p>
+  {% if comparison.incompatibility_reasons %}
+  <ul>{% for r in comparison.incompatibility_reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if comparison.regressions %}
+  <table>
+    <tr><th>Variant</th><th>Case</th><th>Baseline</th><th>Candidate</th></tr>
+    {% for reg in comparison.regressions %}
+    <tr><td><code>{{ reg.variant_key }}</code></td><td>{{ reg.case_id }}</td><td>{{ reg.baseline_passed }}</td><td>{{ reg.candidate_passed }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% else %}
+  <p class="muted">No baseline comparison attached to this run.</p>
+  {% endif %}
+
+  <!-- 10. Failures -->
+  <h2>Case-Level Failures &amp; Errors ({{ failures|length }})</h2>
+  {% if failures %}
+  <table>
+    <tr><th>Variant</th><th>Case</th><th>Reason / Error</th><th>Expected</th><th>Actual</th></tr>
+    {% for f in failures %}
+    <tr>
+      <td><code>{{ f.variant_key }}</code></td>
+      <td>{{ f.case_id }}</td>
+      <td>{{ f.execution_error or (f.answer_grade.reason if f.answer_grade else "unknown") }}</td>
+      <td>{{ f.answer_grade.normalized_expected if f.answer_grade else "N/A" }}</td>
+      <td>{{ f.answer_grade.normalized_actual if f.answer_grade else f.raw_answer }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No failures or execution errors recorded.</p>
+  {% endif %}
+
+  <!-- 11. Latency & Token Usage -->
+  <h2>Latency &amp; Token Usage</h2>
+  <table>
+    <tr><th>Latency p50 (ms)</th><td>{{ metrics.latency_p50_ms if metrics.latency_p50_ms is not none else "unavailable" }}</td><th>Latency p95 (ms)</th><td>{{ metrics.latency_p95_ms if metrics.latency_p95_ms is not none else "unavailable" }}</td></tr>
+    <tr><th>Local Input Tokens (Est.)</th><td>{{ metrics.total_local_input_tokens }}</td><th>Server Input / Output Tokens</th><td>{{ metrics.total_server_input_tokens if metrics.total_server_input_tokens is not none else "unavailable" }} / {{ metrics.total_server_output_tokens if metrics.total_server_output_tokens is not none else "unavailable" }}</td></tr>
+    <tr><th>Estimated Cost (USD)</th><td colspan="3">{{ "$%.6f"|format(metrics.estimated_cost_usd) if metrics.estimated_cost_usd is not none else "unavailable (no pricing config or server usage)" }}</td></tr>
+  </table>
+
+  <!-- 12. Warnings & Limitations -->
+  <h2>Warnings &amp; Known Limitations</h2>
+  {% if warnings %}<ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+  <ul class="muted">
+    <li>ContextProof measures observed endpoint behavior, not internal attention weights or kernel correctness.</li>
+    <li>Positional configuration provenance is user-declared unless independently verified by the serving runtime.</li>
+    <li>When an endpoint does not return source IDs, evidence recall is reported as unavailable.</li>
+  </ul>
+
+  <!-- 13. Provenance -->
+  <h2>Provenance Hashes</h2>
+  <table>
+    <tr><th>Config Hash</th><td><code>{{ manifest.config_hash }}</code></td></tr>
+    <tr><th>Suite Hash</th><td><code>{{ manifest.suite_hash }}</code></td></tr>
+    <tr><th>Corpus Hash</th><td><code>{{ manifest.corpus_hash }}</code></td></tr>
+    <tr><th>Grader Version</th><td><code>{{ manifest.grader_version }}</code></td></tr>
+  </table>
+</body>
+</html>
