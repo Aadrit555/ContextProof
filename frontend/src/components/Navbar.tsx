@@ -19,7 +19,7 @@ export function Navbar() {
         <a
           href="#overview"
           className="inline-flex items-center gap-2.5 group"
-          aria-label="ContextProof — Home"
+          aria-label="ContextProof Home"
         >
           <svg
             width="24"

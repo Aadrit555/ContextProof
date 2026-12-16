@@ -19,7 +19,7 @@ export const PILLARS = [
   {
     index: "02",
     title: "Deterministic Contracts",
-    body: "Rule-based graders score typed answers, JSON schemas, required evidence sets, and unanswerable abstentions—zero LLM-judge drift.",
+    body: "Rule-based graders score typed answers, JSON schemas, required evidence sets, and unanswerable abstentions, with zero LLM-judge drift.",
   },
   {
     index: "03",

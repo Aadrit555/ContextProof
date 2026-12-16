@@ -81,7 +81,7 @@ export function QuickStartSection() {
           <div>
             <span className="text-white font-medium mr-2">Path Resolution:</span>
             Relative paths in YAML configs resolve relative to the config file&apos;s
-            directory — <code className="text-white/90 font-mono">../baselines/main.json</code>{" "}
+            directory: <code className="text-white/90 font-mono">../baselines/main.json</code>{" "}
             inside <code className="text-white/90 font-mono">examples/contextproof.yaml</code>{" "}
             maps to <code className="text-white/90 font-mono">baselines/main.json</code>.
           </div>
