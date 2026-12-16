@@ -718,5 +718,34 @@ def report(
         raise typer.Exit(code=exc.exit_code) from exc
 
 
+@app.command()
+def serve(
+    config: Path = typer.Option(
+        Path("examples/contextproof.yaml"), "--config", "-c", help="Config YAML path."
+    ),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind host (default loopback)."),
+    port: int = typer.Option(8765, "--port", help="API port."),
+    frontend_dist: Path | None = typer.Option(
+        None, "--frontend-dist", help="Optional built frontend/dist directory."
+    ),
+) -> None:
+    """Start the local ContextProof HTTP API server for the web workspace."""
+    from contextproof.api import run_server
+
+    dist_dir = frontend_dist
+    if dist_dir is None:
+        candidate = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+        if candidate.is_dir():
+            dist_dir = candidate
+    server = run_server(config, host=host, port=port, frontend_dist=dist_dir)
+    typer.echo(f"ContextProof API listening on http://{host}:{port} (config={config})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("Shutting down ContextProof API...")
+    finally:
+        server.server_close()
+
+
 if __name__ == "__main__":
     app()
