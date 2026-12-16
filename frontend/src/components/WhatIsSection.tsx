@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { PILLARS, VERDICTS } from "../data/showcaseContent";
-import { BranchConnector, HorizontalRule, VerticalConnector } from "./ConnectorLines";
+import { CrossStageConnector, HorizontalConnector } from "./ConnectorLines";
 
 export function WhatIsSection() {
   const reduced = useReducedMotion();
@@ -8,116 +8,103 @@ export function WhatIsSection() {
   return (
     <section
       id="what-it-is"
-      className="relative w-full bg-[#FF0000] px-6 sm:px-10 py-12 font-manrope overflow-hidden"
+      className="relative w-full bg-[#FF0000] px-6 sm:px-12 py-14 font-manrope overflow-hidden"
     >
-      <VerticalConnector heightClass="h-14 sm:h-20" />
+      <CrossStageConnector direction="left-to-right" />
 
-      {/* Two-sided split editorial header */}
-      <div className="max-w-7xl mx-auto pt-8 pb-6">
+      {/* Split Editorial Heading */}
+      <div className="max-w-7xl mx-auto pt-10 pb-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-8">
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -24 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -28 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
             className="lg:col-span-7 text-left"
           >
-            <p className="text-[11px] uppercase tracking-[0.28em] text-white/80 mb-3">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-white/75 mb-3">
               What ContextProof Is
             </p>
-            <h2 className="font-italiana text-4xl sm:text-5xl md:text-6xl text-white leading-[1.08]">
+            <h2 className="font-italiana text-4xl sm:text-5xl md:text-6xl text-white leading-[1.06]">
               CI/CD Long-Context Regression Qualification
             </h2>
           </motion.div>
 
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 24 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 28 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.65, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
             className="lg:col-span-5 text-left lg:text-right"
           >
             <p className="text-sm sm:text-base text-white/90 font-light leading-relaxed">
               A Python CLI and deterministic evaluation engine that proves whether an LLM
-              application still locates, combines, and abstains on evidence before you deploy.
+              application still locates, combines, and abstains on evidence before deployment.
             </p>
           </motion.div>
         </div>
 
-        <HorizontalRule />
+        <HorizontalConnector />
       </div>
 
-      <div className="mt-2">
-        <BranchConnector />
-      </div>
-
-      {/* Three white-connected capability panels */}
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 border border-white/40 divide-y md:divide-y-0 md:divide-x divide-white/35">
-        {PILLARS.map((pillar, idx) => {
-          const offsetX = idx === 0 ? -24 : idx === 2 ? 24 : 0;
-          const offsetY = idx === 1 ? 20 : 0;
-          return (
-            <motion.div
-              key={pillar.index}
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: offsetX, y: offsetY }}
-              whileInView={{ opacity: 1, x: 0, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.6, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="relative p-7 sm:p-9 text-left"
-            >
-              <span className="inline-block text-xs font-mono tracking-[0.25em] text-white/75 mb-3">
+      {/* Borderless Three-Column Editorial Flow with Hairline Dividers */}
+      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-0 md:divide-x divide-white/30 py-8">
+        {PILLARS.map((pillar, idx) => (
+          <motion.div
+            key={pillar.index}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.65, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="relative md:px-8 first:md:pl-0 last:md:pr-0 text-left"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              <span className="text-xs font-mono tracking-[0.25em] text-white/75">
                 {pillar.index}
               </span>
-              <h3 className="font-italiana text-2xl sm:text-3xl text-white mb-3">
-                {pillar.title}
-              </h3>
-              <p className="text-sm text-white/90 font-light leading-relaxed">
-                {pillar.body}
-              </p>
-            </motion.div>
-          );
-        })}
+            </div>
+            <h3 className="font-italiana text-3xl sm:text-4xl text-white mb-3">
+              {pillar.title}
+            </h3>
+            <p className="text-sm sm:text-[15px] text-white/90 font-light leading-[1.65]">
+              {pillar.body}
+            </p>
+          </motion.div>
+        ))}
       </div>
 
-      <VerticalConnector heightClass="h-12 sm:h-16" />
+      <CrossStageConnector direction="right-to-left" />
 
-      {/* Four deterministic CI exit codes */}
-      <motion.div
-        initial={reduced ? { opacity: 1 } : { opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.65 }}
-        className="max-w-7xl mx-auto border border-white/40"
-      >
-        <div className="px-6 py-3 border-b border-white/30 flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.25em] text-white/85">
+      {/* Open Verdict Contract Strip */}
+      <div className="max-w-7xl mx-auto pt-8 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.25em] text-white/75 pb-4 border-b border-white/25">
           <span>Deterministic Release Gate Verdicts</span>
           <span>Exit Codes 0 – 3</span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/30">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-6">
           {VERDICTS.map((v, i) => (
             <motion.div
               key={v.code}
-              initial={reduced ? { opacity: 1 } : { opacity: 0, y: 12 }}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: i * 0.06 }}
-              className="p-6 text-left"
+              transition={{ duration: 0.5, delay: i * 0.08 }}
+              className="border-l border-white/40 pl-5 text-left"
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold tracking-[0.2em] text-white">
+                <span className="text-sm font-semibold tracking-[0.22em] text-white">
                   {v.label}
                 </span>
-                <span className="text-xs font-mono border border-white/60 px-2 py-0.5 text-white">
-                  exit {v.code}
-                </span>
+                <span className="text-xs font-mono text-white/75">exit {v.code}</span>
               </div>
-              <p className="text-xs text-white/85 font-light leading-relaxed">
+              <p className="text-xs sm:text-sm text-white/85 font-light leading-relaxed">
                 {v.detail}
               </p>
             </motion.div>
           ))}
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }
