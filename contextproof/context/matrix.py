@@ -16,6 +16,7 @@ def build_variant_context(
     seed: int,
     output_reserve_tokens: int,
     model_context_limit: int,
+    token_safety_margin: float = 0.0,
 ) -> BuiltContext:
     """Build the BuiltContext for a single PlannedVariant."""
     case = cases_by_id[variant.case_id]
@@ -29,5 +30,6 @@ def build_variant_context(
         seed=seed,
         output_reserve_tokens=output_reserve_tokens,
         model_context_limit=model_context_limit,
+        token_safety_margin=token_safety_margin,
         is_no_evidence_control=variant.is_no_evidence_control,
     )

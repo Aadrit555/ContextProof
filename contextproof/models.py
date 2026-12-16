@@ -154,6 +154,10 @@ class BuiltContext(BaseModel):
     target_tokens: int
     actual_context_tokens: int
     total_input_tokens: int
+    token_safety_margin: float = 0.0
+    safety_margin_tokens: int = 0
+    effective_input_tokens: int = 0
+    remaining_capacity_tokens: int = 0
     output_reserve_tokens: int
     evidence_spans: list[EvidenceSpan] = Field(default_factory=list)
     requested_position: float
@@ -170,6 +174,10 @@ class PlannedVariant(BaseModel):
     task_family: TaskFamily
     gold_contract_hash: str
     target_tokens: int
+    estimated_prompt_tokens: int = 0
+    safety_margin_tokens: int = 0
+    effective_input_tokens: int = 0
+    remaining_capacity_tokens: int = 0
     length_ratio: float
     position: float
     filler_profile: FillerProfile
@@ -186,9 +194,18 @@ class RunPlan(BaseModel):
     corpus_hash: str
     tokenizer: TokenizerIdentity
     model_context_limit: int
+    output_reserve_tokens: int = 0
+    token_safety_margin: float = 0.0
     variants: list[PlannedVariant]
     total_requests: int
     estimated_input_tokens: int
+    safety_margin_tokens: int = 0
+    effective_estimated_input_tokens: int = 0
+    max_variant_raw_input_tokens: int = 0
+    max_variant_margin_tokens: int = 0
+    max_variant_effective_input_tokens: int = 0
+    min_remaining_capacity_tokens: int = 0
+    preflight_warnings: list[str] = Field(default_factory=list)
     estimated_output_tokens: int
     estimated_cost_usd: float | None = None
 
@@ -249,6 +266,10 @@ class VariantResult(BaseModel):
     target_tokens: int
     actual_context_tokens: int
     local_total_input_tokens: int
+    token_safety_margin: float = 0.0
+    safety_margin_tokens: int = 0
+    effective_input_tokens: int = 0
+    remaining_capacity_tokens: int | None = None
     server_input_tokens: int | None = None
     server_output_tokens: int | None = None
     length_ratio: float
@@ -298,6 +319,11 @@ class AggregatedMetrics(BaseModel):
     latency_p50_ms: float | None = None
     latency_p95_ms: float | None = None
     total_local_input_tokens: int
+    token_safety_margin: float = 0.0
+    total_safety_margin_tokens: int = 0
+    total_effective_input_tokens: int = 0
+    model_context_limit: int | None = None
+    min_remaining_capacity_tokens: int | None = None
     total_server_input_tokens: int | None = None
     total_server_output_tokens: int | None = None
     estimated_cost_usd: float | None = None

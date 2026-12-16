@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from contextproof.context.filler import build_filler
 from contextproof.context.placement import place_evidence
 from contextproof.errors import ContextBuildError
@@ -36,9 +38,15 @@ def build_context(
     seed: int = 20261215,
     output_reserve_tokens: int = 256,
     model_context_limit: int = 16384,
+    token_safety_margin: float = 0.0,
     is_no_evidence_control: bool = False,
 ) -> BuiltContext:
     """Build a token-counted prompt variant with controlled evidence position and filler."""
+    if not (0.0 <= token_safety_margin <= 0.5):
+        raise ContextBuildError(
+            f"token_safety_margin must be in [0.0, 0.5], got {token_safety_margin}"
+        )
+
     system_prompt = case.system_template or DEFAULT_SYSTEM_TEMPLATE
     query_tpl = case.query_template or DEFAULT_QUERY_TEMPLATE
 
@@ -53,7 +61,12 @@ def build_context(
         )
 
     max_context_tokens = model_context_limit - overhead_tokens - output_reserve_tokens
-    effective_target_context = min(target_tokens, max_context_tokens)
+    if target_tokens > max_context_tokens:
+        raise ContextBuildError(
+            f"{case.case_id}: target_tokens ({target_tokens}) exceeds available context "
+            f"budget ({max_context_tokens} tokens after overhead={overhead_tokens} and "
+            f"output_reserve={output_reserve_tokens})"
+        )
 
     evidence_segments: list[tuple[str, str, str]] = []
     if not is_no_evidence_control:
@@ -76,7 +89,7 @@ def build_context(
             f"available context budget ({max_context_tokens} tokens)"
         )
 
-    needed_filler_tokens = max(0, effective_target_context - evidence_tokens)
+    needed_filler_tokens = max(0, target_tokens - evidence_tokens)
     filler_blocks = build_filler(
         profile=filler_profile,
         required_tokens=needed_filler_tokens,
@@ -95,10 +108,14 @@ def build_context(
     user_prompt = query_tpl.format(context=rendered_context, question=case.question)
     actual_context_tokens = tokenizer.count_tokens(rendered_context)
     total_input_tokens = tokenizer.count_tokens(system_prompt) + tokenizer.count_tokens(user_prompt)
+    safety_margin_tokens = math.ceil(total_input_tokens * token_safety_margin)
+    effective_input_tokens = total_input_tokens + safety_margin_tokens
+    remaining_capacity_tokens = model_context_limit - output_reserve_tokens - effective_input_tokens
 
-    if total_input_tokens + output_reserve_tokens > model_context_limit:
+    if effective_input_tokens + output_reserve_tokens > model_context_limit:
         raise ContextBuildError(
-            f"{case.case_id}: total_input_tokens ({total_input_tokens}) + "
+            f"{case.case_id}: effective_input_tokens ({effective_input_tokens} = "
+            f"raw {total_input_tokens} + margin {safety_margin_tokens}) + "
             f"output_reserve ({output_reserve_tokens}) > model_context_limit ({model_context_limit})"
         )
 
@@ -109,12 +126,16 @@ def build_context(
         target_tokens=target_tokens,
         actual_context_tokens=actual_context_tokens,
         total_input_tokens=total_input_tokens,
+        token_safety_margin=token_safety_margin,
+        safety_margin_tokens=safety_margin_tokens,
+        effective_input_tokens=effective_input_tokens,
+        remaining_capacity_tokens=remaining_capacity_tokens,
         output_reserve_tokens=output_reserve_tokens,
         evidence_spans=spans,
         requested_position=position,
         filler_profile=filler_profile,
         filler_tokens=max(0, actual_context_tokens - evidence_tokens),
-        truncated=effective_target_context < target_tokens,
+        truncated=False,
         is_no_evidence_control=is_no_evidence_control,
         tokenizer=tokenizer.tokenizer_identity(),
     )

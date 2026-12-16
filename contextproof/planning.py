@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import UTC, datetime
 
 from contextproof.config import ContextProofConfig, hash_config
+from contextproof.context.builder import DEFAULT_QUERY_TEMPLATE, DEFAULT_SYSTEM_TEMPLATE
 from contextproof.corpus import hash_sources
 from contextproof.errors import ConfigError
 from contextproof.models import (
@@ -18,6 +20,7 @@ from contextproof.models import (
     TokenizerIdentity,
 )
 from contextproof.suite import hash_gold_contract, hash_suite
+from contextproof.tokenization.base import BaseTokenizer
 
 PROFILE_DEFAULTS: dict[str, dict[str, object]] = {
     "pr-smoke": {
@@ -62,6 +65,7 @@ def build_run_plan(
     *,
     profile_override: str | None = None,
     positional_profile_names: list[str] | None = None,
+    tokenizer: BaseTokenizer | None = None,
 ) -> RunPlan:
     """Build a deterministic RunPlan without making any network/model calls."""
     profile_name = profile_override or config.experiment.profile
@@ -97,6 +101,27 @@ def build_run_plan(
         list(positional_profile_names) if positional_profile_names else [None]
     )
 
+    output_reserve = config.model.generation.max_tokens
+    safety_margin = config.model.token_safety_margin
+
+    overhead_by_case: dict[str, int] = {}
+    if tokenizer is not None:
+        for case in selected_cases:
+            sys_p = case.system_template or DEFAULT_SYSTEM_TEMPLATE
+            qry_p = (case.query_template or DEFAULT_QUERY_TEMPLATE).format(
+                context="", question=case.question
+            )
+            overhead_by_case[case.case_id] = (
+                tokenizer.count_tokens(sys_p) + tokenizer.count_tokens(qry_p)
+            )
+
+    def _variant_budget(case_id: str, target_tok: int) -> tuple[int, int, int, int]:
+        raw_prompt = target_tok + overhead_by_case.get(case_id, 0)
+        margin_tok = math.ceil(raw_prompt * safety_margin)
+        eff_prompt = raw_prompt + margin_tok
+        remaining = context_limit - output_reserve - eff_prompt
+        return raw_prompt, margin_tok, eff_prompt, remaining
+
     variants: list[PlannedVariant] = []
     for p_name in profiles_to_run:
         for case in selected_cases:
@@ -104,8 +129,9 @@ def build_run_plan(
             for length_ratio in lengths:
                 target_tokens = max(
                     256,
-                    int((context_limit - config.model.generation.max_tokens) * length_ratio),
+                    int((context_limit - output_reserve) * length_ratio),
                 )
+                raw_p, marg_t, eff_p, rem_c = _variant_budget(case.case_id, target_tokens)
                 for position in positions:
                     for filler in fillers:
                         vkey = (
@@ -121,6 +147,10 @@ def build_run_plan(
                                 task_family=case.task_family,
                                 gold_contract_hash=gold_hash,
                                 target_tokens=target_tokens,
+                                estimated_prompt_tokens=raw_p,
+                                safety_margin_tokens=marg_t,
+                                effective_input_tokens=eff_p,
+                                remaining_capacity_tokens=rem_c,
                                 length_ratio=length_ratio,
                                 position=position,
                                 filler_profile=filler,
@@ -129,7 +159,8 @@ def build_run_plan(
                             )
                         )
             if case.include_no_evidence_control:
-                ctrl_tokens = max(256, int((context_limit - config.model.generation.max_tokens) * lengths[0]))
+                ctrl_tokens = max(256, int((context_limit - output_reserve) * lengths[0]))
+                raw_p, marg_t, eff_p, rem_c = _variant_budget(case.case_id, ctrl_tokens)
                 vkey = f"{case.case_id}::no_evidence_control"
                 if p_name:
                     vkey = f"{p_name}::{vkey}"
@@ -140,6 +171,10 @@ def build_run_plan(
                         task_family=case.task_family,
                         gold_contract_hash=gold_hash,
                         target_tokens=ctrl_tokens,
+                        estimated_prompt_tokens=raw_p,
+                        safety_margin_tokens=marg_t,
+                        effective_input_tokens=eff_p,
+                        remaining_capacity_tokens=rem_c,
                         length_ratio=lengths[0],
                         position=0.50,
                         filler_profile=FillerProfile.NEUTRAL,
@@ -148,8 +183,33 @@ def build_run_plan(
                     )
                 )
 
-    est_in = sum(v.target_tokens for v in variants)
-    est_out = len(variants) * config.model.generation.max_tokens
+    est_in = sum(v.estimated_prompt_tokens for v in variants)
+    total_margin = sum(v.safety_margin_tokens for v in variants)
+    eff_in = sum(v.effective_input_tokens for v in variants)
+    max_raw = max((v.estimated_prompt_tokens for v in variants), default=0)
+    max_margin = max((v.safety_margin_tokens for v in variants), default=0)
+    max_eff = max((v.effective_input_tokens for v in variants), default=0)
+    min_rem = min(
+        (v.remaining_capacity_tokens for v in variants),
+        default=context_limit - output_reserve,
+    )
+
+    preflight_warnings: list[str] = []
+    worst_total = max_eff + output_reserve
+    if min_rem < 0:
+        preflight_warnings.append(
+            f"Budget exceeded: worst-case effective input ({max_eff} = raw {max_raw} + "
+            f"margin {max_margin}) + output reserve ({output_reserve}) = {worst_total} tokens "
+            f"> context_limit ({context_limit}) by {-min_rem} tokens."
+        )
+    elif context_limit > 0 and (worst_total / context_limit) >= config.model.preflight_warn_utilization:
+        preflight_warnings.append(
+            f"Near context limit: worst-case effective input + output ({worst_total} tokens) "
+            f"uses {worst_total / context_limit:.1%} of context_limit ({context_limit}); "
+            f"remaining capacity is {min_rem} tokens."
+        )
+
+    est_out = len(variants) * output_reserve
     est_cost: float | None = None
     if config.pricing is not None:
         est_cost = (
@@ -181,9 +241,18 @@ def build_run_plan(
         corpus_hash=c_hash,
         tokenizer=tokenizer_identity,
         model_context_limit=context_limit,
+        output_reserve_tokens=output_reserve,
+        token_safety_margin=safety_margin,
         variants=variants,
         total_requests=len(variants),
         estimated_input_tokens=est_in,
+        safety_margin_tokens=total_margin,
+        effective_estimated_input_tokens=eff_in,
+        max_variant_raw_input_tokens=max_raw,
+        max_variant_margin_tokens=max_margin,
+        max_variant_effective_input_tokens=max_eff,
+        min_remaining_capacity_tokens=min_rem,
+        preflight_warnings=preflight_warnings,
         estimated_output_tokens=est_out,
         estimated_cost_usd=est_cost,
     )

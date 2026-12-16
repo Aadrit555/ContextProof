@@ -172,7 +172,9 @@
   <h2>Latency &amp; Token Usage</h2>
   <table>
     <tr><th>Latency p50 (ms)</th><td>{{ metrics.latency_p50_ms if metrics.latency_p50_ms is not none else "unavailable" }}</td><th>Latency p95 (ms)</th><td>{{ metrics.latency_p95_ms if metrics.latency_p95_ms is not none else "unavailable" }}</td></tr>
-    <tr><th>Local Input Tokens (Est.)</th><td>{{ metrics.total_local_input_tokens }}</td><th>Server Input / Output Tokens</th><td>{{ metrics.total_server_input_tokens if metrics.total_server_input_tokens is not none else "unavailable" }} / {{ metrics.total_server_output_tokens if metrics.total_server_output_tokens is not none else "unavailable" }}</td></tr>
+    <tr><th>Raw Estimated Input Tokens</th><td>{{ metrics.total_local_input_tokens }}</td><th>Applied Safety Margin</th><td>{{ "%.1f%%"|format(metrics.token_safety_margin * 100) }} (+{{ metrics.total_safety_margin_tokens }} tokens)</td></tr>
+    <tr><th>Effective Estimated Input Tokens</th><td>{{ metrics.total_effective_input_tokens }}</td><th>Configured Context Limit</th><td>{{ metrics.model_context_limit if metrics.model_context_limit is not none else plan.model_context_limit }}</td></tr>
+    <tr><th>Min Remaining Est. Capacity</th><td>{{ metrics.min_remaining_capacity_tokens if metrics.min_remaining_capacity_tokens is not none else "unavailable" }}</td><th>Server-Reported Input / Output</th><td>{{ metrics.total_server_input_tokens if metrics.total_server_input_tokens is not none else "unavailable" }} / {{ metrics.total_server_output_tokens if metrics.total_server_output_tokens is not none else "unavailable" }}</td></tr>
     <tr><th>Estimated Cost (USD)</th><td colspan="3">{{ "$%.6f"|format(metrics.estimated_cost_usd) if metrics.estimated_cost_usd is not none else "unavailable (no pricing config or server usage)" }}</td></tr>
   </table>
 

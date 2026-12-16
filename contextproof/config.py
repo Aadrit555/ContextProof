@@ -48,9 +48,27 @@ class ModelConfig(StrictModel):
     tokenizer_revision: str | None = None
     context_limit: int = 16384
     timeout_seconds: float = 90.0
+    max_retries: int = 2
+    token_safety_margin: float = 0.0
+    preflight_warn_utilization: float = 0.90
     max_response_bytes: int = 2_097_152
     verify_tls: bool = True
     generation: GenerationConfig = Field(default_factory=GenerationConfig)
+
+    @model_validator(mode="after")
+    def _check_model_bounds(self) -> ModelConfig:
+        if not (0 <= self.max_retries <= 10):
+            raise ValueError(f"max_retries must be in [0, 10], got {self.max_retries}")
+        if not (0.0 <= self.token_safety_margin <= 0.5):
+            raise ValueError(
+                f"token_safety_margin must be in [0.0, 0.5], got {self.token_safety_margin}"
+            )
+        if not (0.0 < self.preflight_warn_utilization <= 1.0):
+            raise ValueError(
+                "preflight_warn_utilization must be in (0.0, 1.0], "
+                f"got {self.preflight_warn_utilization}"
+            )
+        return self
 
 
 class ExperimentConfig(StrictModel):

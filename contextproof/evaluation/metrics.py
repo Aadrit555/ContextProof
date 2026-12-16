@@ -95,6 +95,7 @@ def aggregate_metrics(
     total_planned: int,
     *,
     pricing: PricingConfig | None = None,
+    model_context_limit: int | None = None,
 ) -> AggregatedMetrics:
     """Aggregate scored results into overall and sliced metrics."""
     # Exclude diagnostic no-evidence controls from primary scored trials
@@ -163,6 +164,14 @@ def aggregate_metrics(
 
     latencies = [r.latency_ms for r in completed if r.latency_ms is not None]
     total_local_in = sum(r.local_total_input_tokens for r in primary)
+    total_margin_tok = sum(r.safety_margin_tokens for r in primary)
+    total_eff_in = sum(
+        r.effective_input_tokens if r.effective_input_tokens else r.local_total_input_tokens
+        for r in primary
+    )
+    safety_margin = primary[0].token_safety_margin if primary else 0.0
+    rem_caps = [r.remaining_capacity_tokens for r in primary if r.remaining_capacity_tokens is not None]
+    min_rem_cap = min(rem_caps) if rem_caps else None
     srv_in_vals = [r.server_input_tokens for r in completed if r.server_input_tokens is not None]
     srv_out_vals = [r.server_output_tokens for r in completed if r.server_output_tokens is not None]
     total_srv_in = sum(srv_in_vals) if srv_in_vals else None
@@ -204,6 +213,11 @@ def aggregate_metrics(
         latency_p50_ms=_percentile(latencies, 0.50),
         latency_p95_ms=_percentile(latencies, 0.95),
         total_local_input_tokens=total_local_in,
+        token_safety_margin=safety_margin,
+        total_safety_margin_tokens=total_margin_tok,
+        total_effective_input_tokens=total_eff_in,
+        model_context_limit=model_context_limit,
+        min_remaining_capacity_tokens=min_rem_cap,
         total_server_input_tokens=total_srv_in,
         total_server_output_tokens=total_srv_out,
         estimated_cost_usd=est_cost,
