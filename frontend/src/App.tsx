@@ -1,3 +1,4 @@
+import { FilmGrain } from "./components/FilmGrain";
 import { FooterVideoSection } from "./components/FooterVideoSection";
 import { HeroSection } from "./components/HeroSection";
 import { Navbar } from "./components/Navbar";
@@ -7,7 +8,8 @@ import { WhatIsSection } from "./components/WhatIsSection";
 
 export function App() {
   return (
-    <div className="relative min-h-screen w-full bg-[#FF0000] text-white font-manrope">
+    <div className="relative min-h-screen w-full bg-[#0C0C0C] text-[#F5F5F5] font-sans">
+      <FilmGrain />
       <ScrollProgressRail />
       <Navbar />
       <main>
