@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import heroPainting from "../assets/hero-painting.png";
 import { HERO_COPY } from "../data/showcaseContent";
 
@@ -43,18 +43,18 @@ export function HeroSection() {
     offset: ["start start", "end start"],
   });
 
-  const leftParallax = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, 28]);
-  const artParallax = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, -42]);
+  const leftY = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, 36]);
+  const artY = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, -54]);
+  const lineProgress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
 
-  const fadeSlide = (fromX: number, delay: number) => ({
-    initial: reduced ? { opacity: 1, x: 0, y: 0 } : { opacity: 0, x: fromX, y: 12 },
+  const reveal = (fromX: number, delay: number) => ({
+    initial: reduced ? { opacity: 1, x: 0 } : { opacity: 0, x: fromX },
     animate: {
       opacity: 1,
       x: 0,
-      y: 0,
       transition: reduced
         ? { duration: 0 }
-        : { duration: 0.75, delay, ease: [0.22, 1, 0.36, 1] as const },
+        : { duration: 0.85, delay, ease: [0.22, 1, 0.36, 1] as const },
     },
   });
 
@@ -62,92 +62,101 @@ export function HeroSection() {
     <section
       ref={sectionRef}
       id="overview"
-      className="relative w-full min-h-[calc(100vh-4rem)] bg-[#FF0000] flex items-center py-14 sm:py-20 px-6 sm:px-10 font-manrope overflow-hidden"
+      className="relative w-full min-h-[calc(100vh-4rem)] bg-[#FF0000] flex items-center py-14 sm:py-24 px-6 sm:px-12 font-manrope overflow-hidden"
     >
-      <div className="max-w-7xl mx-auto w-full relative">
-        {/* Center vertical white spine on desktop */}
-        <div
-          aria-hidden="true"
-          className="hidden lg:flex flex-col items-center justify-between absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-4 z-20 pointer-events-none"
-        >
-          <span className="w-2 h-2 rounded-full bg-white" />
-          <div className="w-px flex-1 bg-white/40" />
-          <span className="w-2 h-2 rounded-full bg-white" />
-        </div>
+      {/* Sweeping white vector connecting lines linking left typography & right painting */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1440 760"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none hidden lg:block absolute inset-0 w-full h-full z-10"
+        preserveAspectRatio="none"
+      >
+        <motion.path
+          d="M 140 110 H 640 V 350 H 1240"
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth="1.25"
+          initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+        />
+        <motion.path
+          d="M 640 350 V 640 H 220"
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth="1.25"
+          initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 1.3, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        />
+        <motion.path
+          d="M 960 110 V 620 H 1340"
+          stroke="rgba(255,255,255,0.3)"
+          strokeWidth="1"
+          style={reduced ? undefined : { pathLength: lineProgress }}
+        />
+        <circle cx="140" cy="110" r="3.5" fill="white" />
+        <circle cx="640" cy="110" r="3" fill="white" />
+        <circle cx="640" cy="350" r="4" fill="white" />
+        <circle cx="1240" cy="350" r="3.5" fill="white" />
+        <circle cx="220" cy="640" r="3.5" fill="white" />
+      </svg>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-          {/* Left Side: Brand Identity, Signature, Mission & Copy */}
+      <div className="max-w-7xl mx-auto w-full relative z-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          {/* Left Side: Mark, Mission, Handwritten Signature, Paragraphs */}
           <motion.div
-            style={{ y: leftParallax }}
-            className="lg:col-span-6 relative flex flex-col items-center lg:items-start text-center lg:text-left lg:pr-10"
+            style={{ y: leftY }}
+            className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left"
           >
-            {/* Horizontal connecting hairline from left content to center spine */}
-            <span
-              aria-hidden="true"
-              className="hidden lg:block absolute top-1/2 -right-8 w-16 h-px bg-white/45"
-            />
-
-            <motion.div {...fadeSlide(-20, 0)} className="mb-8">
+            <motion.div {...reveal(-24, 0)} className="mb-10">
               <ContextProofMark />
             </motion.div>
 
             <motion.p
-              {...fadeSlide(-20, 0.1)}
-              className="text-white text-[15px] sm:text-[16px] w-full max-w-[430px] leading-[1.6] mb-7 uppercase tracking-wider"
+              {...reveal(-24, 0.12)}
+              className="text-white text-[15px] sm:text-[16px] w-full max-w-[400px] leading-[1.6] mb-8 uppercase tracking-wider"
             >
               {HERO_COPY.mission}
             </motion.p>
 
             <motion.div
-              {...fadeSlide(-20, 0.2)}
-              className="font-marck text-white text-[64px] sm:text-[92px] xl:text-[116px] leading-none mb-7 select-none"
+              {...reveal(-24, 0.22)}
+              className="font-marck text-white text-[72px] sm:text-[96px] xl:text-[120px] leading-none mb-8 select-none"
             >
               {HERO_COPY.signature}
             </motion.div>
 
             <motion.div
-              {...fadeSlide(-20, 0.3)}
-              className="text-white leading-[1.6] w-full max-w-[430px] space-y-5 font-light text-[15px] sm:text-[16px]"
+              {...reveal(-24, 0.32)}
+              className="text-white leading-[1.6] w-full max-w-[400px] space-y-6 font-light text-[15px] sm:text-[16px]"
             >
               <p>{HERO_COPY.paragraphs[0]}</p>
               <p>{HERO_COPY.paragraphs[1]}</p>
             </motion.div>
           </motion.div>
 
-          {/* Right Side: Uploaded Classical Painting with White Connecting Frame */}
+          {/* Right Side: Transparent Cutout Classical Painting Floating Directly on #FF0000 */}
           <motion.div
-            style={{ y: artParallax }}
-            {...fadeSlide(24, 0.15)}
-            className="lg:col-span-6 relative lg:pl-10"
+            style={{ y: artY }}
+            {...reveal(32, 0.15)}
+            className="lg:col-span-7 relative flex items-center justify-center"
           >
-            {/* Horizontal connecting hairline from center spine to right frame */}
+            {/* Subtle open corner hairlines (no full box) */}
             <span
               aria-hidden="true"
-              className="hidden lg:block absolute top-1/2 -left-8 w-18 h-px bg-white/45"
+              className="hidden sm:block absolute -top-4 -left-2 w-8 h-8 border-t border-l border-white/60"
+            />
+            <span
+              aria-hidden="true"
+              className="hidden sm:block absolute -bottom-4 -right-2 w-8 h-8 border-b border-r border-white/60"
             />
 
-            <div className="relative border border-white/40 p-4 sm:p-7">
-              <span className="absolute -top-1 -left-1 w-2 h-2 bg-white rounded-full" />
-              <span className="absolute -top-1 -right-1 w-2 h-2 bg-white rounded-full" />
-              <span className="absolute -bottom-1 -left-1 w-2 h-2 bg-white rounded-full" />
-              <span className="absolute -bottom-1 -right-1 w-2 h-2 bg-white rounded-full" />
-
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.24em] text-white/75 pb-3 mb-3 border-b border-white/25">
-                <span>Long-Context Evaluation Harness</span>
-                <span>v0.1.1 · Open Source</span>
-              </div>
-
-              <img
-                src={heroPainting}
-                alt="Classical figures gathered around a laptop and mobile screens"
-                className="w-full h-auto max-h-[470px] object-contain mx-auto block select-none"
-              />
-
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.24em] text-white/75 pt-3 mt-3 border-t border-white/25">
-                <span>Deterministic Contracts</span>
-                <span>0 / 1 / 2 / 3 CI Gate</span>
-              </div>
-            </div>
+            <img
+              src={heroPainting}
+              alt="Classical figures gathered around a laptop and mobile screens"
+              className="w-full h-auto max-h-[560px] object-contain block select-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.28)]"
+            />
           </motion.div>
         </div>
       </div>
