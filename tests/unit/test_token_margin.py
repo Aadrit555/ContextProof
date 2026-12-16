@@ -142,3 +142,12 @@ def test_plan_near_limit_warning_and_cli_output(tmp_path: Path) -> None:
     assert "Configured context limit: 4096" in res.stdout
     assert "Remaining estimated capacity (min):" in res.stdout
     assert "[WARN] Near context limit" in res.stdout
+
+
+def test_tokenizer_loader_and_count_cache() -> None:
+    first = load_tokenizer("tiktoken:cl100k_base")
+    second = load_tokenizer("tiktoken:cl100k_base")
+    assert first is second
+    sample = "Evidence verification text for caching."
+    assert first.count_tokens(sample) == len(first.encode(sample))
+    assert first.count_tokens(sample) == len(first.encode(sample))
