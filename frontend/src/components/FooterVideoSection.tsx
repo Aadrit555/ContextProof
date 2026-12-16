@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { GITHUB_URL } from "../data/showcaseContent";
-import { VerticalConnector } from "./ConnectorLines";
+import { CrossStageConnector, HorizontalConnector } from "./ConnectorLines";
 
 const VIDEO_URL =
   "https://res.cloudinary.com/daklr2whx/video/upload/v1778602552/track-video_2_s9lp53.mp4";
@@ -18,19 +18,21 @@ export function FooterVideoSection() {
 
   return (
     <footer className="relative w-full bg-[#FF0000] font-manrope overflow-hidden">
-      <VerticalConnector heightClass="h-14 sm:h-20" />
+      <CrossStageConnector direction="right-to-left" />
 
-      {/* Two-sided GitHub + Docs strip */}
-      <div className="max-w-7xl mx-auto px-6 sm:px-10 pt-6 pb-16">
-        <div className="border border-white/40 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/35">
+      {/* Borderless Two-Sided GitHub + Docs Strip */}
+      <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-8 pb-16">
+        <HorizontalConnector className="mb-10" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -20 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -24 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.55 }}
-            className="lg:col-span-7 p-7 sm:p-10 text-left"
+            transition={{ duration: 0.6 }}
+            className="lg:col-span-7 text-left"
           >
-            <p className="text-[11px] uppercase tracking-[0.28em] text-white/80 mb-2">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-white/75 mb-2">
               Open Source · MIT License
             </p>
             <h2 className="font-italiana text-4xl sm:text-5xl text-white mb-3">
@@ -43,26 +45,26 @@ export function FooterVideoSection() {
           </motion.div>
 
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 20 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 24 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.55, delay: 0.08 }}
-            className="lg:col-span-5 p-7 sm:p-10 flex flex-col justify-center gap-3"
+            transition={{ duration: 0.6, delay: 0.08 }}
+            className="lg:col-span-5 flex flex-col items-start lg:items-end gap-4"
           >
             <a
               href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
-              className="border border-white bg-white text-[#FF0000] px-6 py-3 text-center text-xs uppercase tracking-[0.24em] font-semibold hover:bg-[#FF0000] hover:text-white transition-colors"
+              className="border border-white bg-white text-[#FF0000] px-7 py-3 text-xs uppercase tracking-[0.24em] font-semibold hover:bg-[#FF0000] hover:text-white transition-colors"
             >
               GitHub · Aadrit555/ContextProof ↗
             </a>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-wrap gap-6 text-xs uppercase tracking-[0.22em]">
               <a
                 href={`${GITHUB_URL}/blob/main/docs/QUICKSTART.md`}
                 target="_blank"
                 rel="noreferrer"
-                className="border border-white/60 text-white px-4 py-2.5 text-center text-[11px] uppercase tracking-[0.2em] hover:bg-white hover:text-[#FF0000] transition-colors"
+                className="text-white/85 hover:text-white border-b border-white/40 pb-0.5"
               >
                 Quickstart
               </a>
@@ -70,9 +72,17 @@ export function FooterVideoSection() {
                 href={`${GITHUB_URL}/blob/main/docs/CONFIGURATION.md`}
                 target="_blank"
                 rel="noreferrer"
-                className="border border-white/60 text-white px-4 py-2.5 text-center text-[11px] uppercase tracking-[0.2em] hover:bg-white hover:text-[#FF0000] transition-colors"
+                className="text-white/85 hover:text-white border-b border-white/40 pb-0.5"
               >
                 Config Docs
+              </a>
+              <a
+                href={`${GITHUB_URL}/blob/main/docs/SCORING.md`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-white/85 hover:text-white border-b border-white/40 pb-0.5"
+              >
+                Scoring
               </a>
             </div>
           </motion.div>
