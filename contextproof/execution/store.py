@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -114,6 +115,57 @@ class RunStore:
         with (rdir / "attempts.jsonl").open("a", encoding="utf-8") as f:
             f.write(attempt.model_dump_json() + "\n")
 
+    def load_attempts(self, run_id_or_path: str | Path) -> list[AttemptRecord]:
+        rdir = self._resolve_run_dir(run_id_or_path)
+        attempts_path = rdir / "attempts.jsonl"
+        attempts: list[AttemptRecord] = []
+        if attempts_path.exists():
+            for line in attempts_path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    attempts.append(AttemptRecord.model_validate_json(line))
+        return attempts
+
+    def mark_running(self, manifest: RunManifest) -> None:
+        manifest.status = RunStatus.RUNNING
+        rdir = self.run_dir(manifest.run_id)
+        (rdir / "manifest.json").write_text(
+            manifest.model_dump_json(indent=2), encoding="utf-8"
+        )
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "UPDATE runs SET status = ? WHERE run_id = ?",
+                (RunStatus.RUNNING.value, manifest.run_id),
+            )
+
+    def write_results_atomic(self, run_id: str, results: list[VariantResult]) -> None:
+        """Atomically write deduplicated results.jsonl and sync SQLite results table."""
+        rdir = self.run_dir(run_id)
+        tmp_path = rdir / "results.jsonl.tmp"
+        content = "\n".join(r.model_dump_json() for r in results) + ("\n" if results else "")
+        tmp_path.write_text(content, encoding="utf-8")
+        os.replace(tmp_path, rdir / "results.jsonl")
+
+        with sqlite3.connect(self.db_path) as conn:
+            for res in results:
+                passed_int: int | None = None
+                if res.answer_grade is not None:
+                    passed_int = 1 if res.answer_grade.passed else 0
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO results
+                    (run_id, variant_key, case_id, passed, execution_error, latency_ms)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        res.run_id,
+                        res.variant_key,
+                        res.case_id,
+                        passed_int,
+                        res.execution_error,
+                        res.latency_ms,
+                    ),
+                )
+
     def write_result(self, result: VariantResult) -> None:
         rdir = self.run_dir(result.run_id)
         with (rdir / "results.jsonl").open("a", encoding="utf-8") as f:
@@ -178,18 +230,19 @@ class RunStore:
             encoding="utf-8",
         )
 
-    def load_run(self, run_id_or_path: str | Path) -> tuple[RunManifest, RunPlan, list[VariantResult]]:
+    def _resolve_run_dir(self, run_id_or_path: str | Path) -> Path:
         candidate = Path(run_id_or_path)
         if candidate.is_dir():
-            rdir = candidate
-        elif candidate.is_file() and candidate.name == "manifest.json":
-            rdir = candidate.parent
-        elif candidate.is_file() and candidate.name == "latest.json":
+            return candidate
+        if candidate.is_file() and candidate.name == "manifest.json":
+            return candidate.parent
+        if candidate.is_file() and candidate.name == "latest.json":
             ptr = json.loads(candidate.read_text(encoding="utf-8"))
-            rdir = Path(ptr["run_dir"])
-        else:
-            rdir = self.run_dir(str(run_id_or_path))
+            return Path(ptr["run_dir"])
+        return self.run_dir(str(run_id_or_path))
 
+    def load_run(self, run_id_or_path: str | Path) -> tuple[RunManifest, RunPlan, list[VariantResult]]:
+        rdir = self._resolve_run_dir(run_id_or_path)
         manifest_path = rdir / "manifest.json"
         plan_path = rdir / "plan.json"
         results_path = rdir / "results.jsonl"
@@ -198,9 +251,12 @@ class RunStore:
 
         manifest = RunManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
         plan = RunPlan.model_validate_json(plan_path.read_text(encoding="utf-8"))
-        results: list[VariantResult] = []
+        deduped: dict[str, VariantResult] = {}
         if results_path.exists():
             for line in results_path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
-                    results.append(VariantResult.model_validate_json(line))
+                    item = VariantResult.model_validate_json(line)
+                    deduped[item.variant_key] = item
+        order = {v.variant_key: idx for idx, v in enumerate(plan.variants)}
+        results = sorted(deduped.values(), key=lambda r: order.get(r.variant_key, len(order)))
         return manifest, plan, results

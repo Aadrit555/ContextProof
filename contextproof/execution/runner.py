@@ -37,15 +37,31 @@ def execute_plan(
     temperature: float,
     top_p: float,
     redact_raw_responses: bool = False,
+    token_safety_margin: float = 0.0,
+    max_retries: int = 2,
     allow_post_retry: bool = False,
     has_idempotency_key: bool = False,
     sleep_fn: object | None = None,
+    existing_results: list[VariantResult] | None = None,
+    initial_attempt_offsets: dict[str, int] | None = None,
 ) -> list[VariantResult]:
-    """Execute all planned variants, persisting every attempt and raw result."""
+    """Execute planned variants (skipping already completed variants when resuming)."""
     do_sleep = sleep_fn if callable(sleep_fn) else time.sleep
-    results: list[VariantResult] = []
+    attempt_offsets = initial_attempt_offsets or {}
+
+    results_by_key: dict[str, VariantResult] = {}
+    if existing_results:
+        for prev in existing_results:
+            results_by_key[prev.variant_key] = prev
+
+    is_resume = existing_results is not None
+    order_keys = [v.variant_key for v in plan.variants]
 
     for variant in plan.variants:
+        prev = results_by_key.get(variant.variant_key)
+        if prev is not None and prev.execution_error is None:
+            continue
+
         built = build_variant_context(
             variant=variant,
             cases_by_id=cases_by_id,
@@ -54,6 +70,7 @@ def execute_plan(
             seed=seed,
             output_reserve_tokens=max_tokens,
             model_context_limit=plan.model_context_limit,
+            token_safety_margin=token_safety_margin,
         )
         case = cases_by_id[variant.case_id]
         req = TargetRequest(
@@ -68,12 +85,14 @@ def execute_plan(
             top_p=top_p,
         )
 
-        attempt_num = 1
+        offset = attempt_offsets.get(variant.variant_key, 0)
+        attempt_in_invocation = 1
         final_error: str | None = None
         response = None
 
         while True:
             t0 = time.perf_counter()
+            attempt_num = offset + attempt_in_invocation
             try:
                 response = target.complete(req)
                 elapsed_ms = response.latency_ms or round((time.perf_counter() - t0) * 1000.0, 2)
@@ -98,7 +117,8 @@ def execute_plan(
                 allowed, reason, delay = retry_allowed(
                     target.target_kind,
                     exc,
-                    attempt_num,
+                    attempt_in_invocation,
+                    max_retries=max_retries,
                     allow_post_retry=allow_post_retry,
                     has_idempotency_key=has_idempotency_key,
                 )
@@ -120,7 +140,7 @@ def execute_plan(
                     )
                 )
                 if allowed:
-                    attempt_num += 1
+                    attempt_in_invocation += 1
                     do_sleep(delay)
                     continue
                 final_error = f"{type(exc).__name__}: {exc}"
@@ -138,6 +158,10 @@ def execute_plan(
             target_tokens=variant.target_tokens,
             actual_context_tokens=built.actual_context_tokens,
             local_total_input_tokens=built.total_input_tokens,
+            token_safety_margin=built.token_safety_margin,
+            safety_margin_tokens=built.safety_margin_tokens,
+            effective_input_tokens=built.effective_input_tokens,
+            remaining_capacity_tokens=built.remaining_capacity_tokens,
             server_input_tokens=response.server_input_tokens if response else None,
             server_output_tokens=response.server_output_tokens if response else None,
             length_ratio=variant.length_ratio,
@@ -159,7 +183,12 @@ def execute_plan(
             result.raw_answer = "[REDACTED]"
             if result.answer_grade is not None and result.answer_grade.normalized_actual is not None:
                 result.answer_grade.normalized_actual = "[REDACTED]"
-        store.write_result(result)
-        results.append(result)
 
-    return results
+        results_by_key[variant.variant_key] = result
+        if is_resume:
+            ordered = [results_by_key[k] for k in order_keys if k in results_by_key]
+            store.write_results_atomic(manifest.run_id, ordered)
+        else:
+            store.write_result(result)
+
+    return [results_by_key[k] for k in order_keys if k in results_by_key]

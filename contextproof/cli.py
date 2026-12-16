@@ -22,7 +22,7 @@ from contextproof.config import (
     validate_config,
 )
 from contextproof.corpus import hash_sources, load_source_manifest
-from contextproof.errors import ContextProofError
+from contextproof.errors import ConfigError, ContextBuildError, ContextProofError
 from contextproof.evaluation.metrics import aggregate_metrics, grade_results
 from contextproof.execution.runner import execute_plan
 from contextproof.execution.store import RunStore
@@ -209,18 +209,76 @@ def plan(
         cfg, _, corpus, cases = _load_and_prepare(config, strict_env=False)
         tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
         run_plan = build_run_plan(
-            cfg, cases, corpus, tok.tokenizer_identity(), profile_override=profile
+            cfg,
+            cases,
+            corpus,
+            tok.tokenizer_identity(),
+            profile_override=profile,
+            tokenizer=tok,
         )
         typer.echo(f"Plan ID: {run_plan.plan_id}")
         typer.echo(f"Profile: {run_plan.profile_name}")
         typer.echo(f"Planned requests: {run_plan.total_requests}")
-        typer.echo(f"Estimated input tokens: {run_plan.estimated_input_tokens}")
+        typer.echo(f"Raw estimated input tokens: {run_plan.estimated_input_tokens}")
+        typer.echo(
+            f"Applied safety margin: {run_plan.token_safety_margin:.1%} "
+            f"(+{run_plan.safety_margin_tokens} total tokens)"
+        )
+        typer.echo(f"Effective estimated input tokens: {run_plan.effective_estimated_input_tokens}")
+        typer.echo(f"Configured context limit: {run_plan.model_context_limit}")
+        typer.echo(f"Output reserve tokens: {run_plan.output_reserve_tokens}")
+        typer.echo(
+            f"Remaining estimated capacity (min): {run_plan.min_remaining_capacity_tokens}"
+        )
         typer.echo(f"Estimated output tokens: {run_plan.estimated_output_tokens}")
         if run_plan.estimated_cost_usd is not None:
             typer.echo(f"Estimated cost (USD): ${run_plan.estimated_cost_usd:.6f}")
+        for warn in run_plan.preflight_warnings:
+            typer.echo(f"[WARN] {warn}")
     except ContextProofError as exc:
         typer.echo(f"Plan error: {exc}", err=True)
         raise typer.Exit(code=exc.exit_code) from exc
+
+
+def _validate_resume_compatibility(
+    manifest: RunManifest,
+    orig_plan: object,
+    cfg: object,
+    cases: list,
+    corpus: dict,
+    tok_ident: object,
+    target_mode: str,
+    profile_override: str | None,
+) -> None:
+    """Reject resuming if configuration, suite, corpus, or target identity changed."""
+    if manifest.target_mode == "positional_compare":
+        raise ConfigError("Cannot resume positional_compare runs via `contextproof run --resume-failed`")
+    if manifest.target_mode != target_mode:
+        raise ConfigError(
+            f"Resume incompatible: original target_mode={manifest.target_mode}, current={target_mode}"
+        )
+    if manifest.config_hash != hash_config(cfg):
+        raise ConfigError("Resume incompatible: configuration hash differs from original run")
+    if manifest.suite_hash != hash_suite(cases):
+        raise ConfigError("Resume incompatible: suite hash differs from original run")
+    if manifest.corpus_hash != hash_sources(corpus):
+        raise ConfigError("Resume incompatible: corpus hash differs from original run")
+    if manifest.model_id != cfg.model.model:
+        raise ConfigError(
+            f"Resume incompatible: original model={manifest.model_id}, current={cfg.model.model}"
+        )
+    if manifest.tokenizer != tok_ident:
+        raise ConfigError("Resume incompatible: tokenizer differs from original run")
+    if manifest.context_limit is not None and manifest.context_limit != cfg.model.context_limit:
+        raise ConfigError(
+            f"Resume incompatible: original context_limit={manifest.context_limit}, "
+            f"current={cfg.model.context_limit}"
+        )
+    if profile_override and getattr(orig_plan, "profile_name", None) != profile_override:
+        raise ConfigError(
+            f"Resume incompatible: original profile={getattr(orig_plan, 'profile_name', None)}, "
+            f"requested={profile_override}"
+        )
 
 
 @app.command()
@@ -228,48 +286,109 @@ def run(
     config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Experiment profile."),
     baseline: Path | None = typer.Option(None, "--baseline", "-b", help="Baseline JSON path."),
+    resume_failed: bool = typer.Option(
+        False,
+        "--resume-failed",
+        help="Resume failed or missing variants from an existing run without rerunning completed ones.",
+    ),
+    run_id: str | None = typer.Option(
+        None,
+        "--run-id",
+        help="Run ID or run path to resume when --resume-failed is set (defaults to latest run).",
+    ),
 ) -> None:
     """Execute planned variants against target endpoint, grade, compare, and gate."""
     try:
         cfg, warnings, corpus, cases = _load_and_prepare(config, strict_env=True)
         base_dir = config.resolve().parent
         tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
-        run_plan = build_run_plan(
-            cfg, cases, corpus, tok.tokenizer_identity(), profile_override=profile
-        )
-        typer.echo(
-            f"Executing {run_plan.total_requests} planned requests "
-            f"(est. {run_plan.estimated_input_tokens} input tokens)..."
-        )
+        store = RunStore(base_dir / cfg.report.output_dir)
+
+        target_mode = "application" if cfg.application.enabled else "reader"
+
+        if resume_failed:
+            target_ref: str | Path = run_id if run_id else (store.output_dir / "latest.json")
+            manifest, run_plan, existing_results = store.load_run(target_ref)
+            _validate_resume_compatibility(
+                manifest,
+                run_plan,
+                cfg,
+                cases,
+                corpus,
+                tok.tokenizer_identity(),
+                target_mode,
+                profile,
+            )
+            completed_keys = {
+                r.variant_key for r in existing_results if r.execution_error is None
+            }
+            pending_count = sum(
+                1 for v in run_plan.variants if v.variant_key not in completed_keys
+            )
+            attempts = store.load_attempts(manifest.run_id)
+            attempt_offsets: dict[str, int] = {}
+            for att in attempts:
+                prev_max = attempt_offsets.get(att.variant_key, 0)
+                if att.attempt_number > prev_max:
+                    attempt_offsets[att.variant_key] = att.attempt_number
+            rdir = store.run_dir(manifest.run_id)
+            store.mark_running(manifest)
+            typer.echo(
+                f"Resuming {manifest.run_id}: {len(completed_keys)} completed skipped, "
+                f"{pending_count} failed/missing to execute..."
+            )
+        else:
+            run_plan = build_run_plan(
+                cfg,
+                cases,
+                corpus,
+                tok.tokenizer_identity(),
+                profile_override=profile,
+                tokenizer=tok,
+            )
+            if run_plan.min_remaining_capacity_tokens < 0:
+                raise ContextBuildError(
+                    run_plan.preflight_warnings[0]
+                    if run_plan.preflight_warnings
+                    else "Effective input tokens exceed configured model context_limit"
+                )
+            for warn in run_plan.preflight_warnings:
+                typer.echo(f"[WARN] {warn}")
+                warnings.append(warn)
+            typer.echo(
+                f"Executing {run_plan.total_requests} planned requests "
+                f"(raw est. {run_plan.estimated_input_tokens}, "
+                f"effective est. {run_plan.effective_estimated_input_tokens} input tokens)..."
+            )
+            existing_results = None
+            attempt_offsets = {}
 
         if cfg.application.enabled:
             target = HttpApplicationTarget(cfg.application, base_dir=base_dir)
-            target_mode = "application"
         else:
             target = OpenAICompatibleTarget(cfg.model)
-            target_mode = "reader"
 
-        run_id = f"run-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
-        manifest = RunManifest(
-            run_id=run_id,
-            schema_version=SCHEMA_VERSION,
-            grader_version=GRADER_VERSION,
-            created_at=datetime.now(UTC).isoformat(),
-            status=RunStatus.RUNNING,
-            config_hash=hash_config(cfg),
-            suite_hash=hash_suite(cases),
-            corpus_hash=hash_sources(corpus),
-            model_id=cfg.model.model,
-            model_revision=cfg.model.model_revision,
-            tokenizer=tok.tokenizer_identity(),
-            context_limit=cfg.model.context_limit,
-            endpoint_identity=target.endpoint_identity(),
-            generation_params=cfg.model.generation.model_dump(),
-            target_mode=target_mode,
-        )
+        if not resume_failed:
+            new_run_id = f"run-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+            manifest = RunManifest(
+                run_id=new_run_id,
+                schema_version=SCHEMA_VERSION,
+                grader_version=GRADER_VERSION,
+                created_at=datetime.now(UTC).isoformat(),
+                status=RunStatus.RUNNING,
+                config_hash=hash_config(cfg),
+                suite_hash=hash_suite(cases),
+                corpus_hash=hash_sources(corpus),
+                model_id=cfg.model.model,
+                model_revision=cfg.model.model_revision,
+                tokenizer=tok.tokenizer_identity(),
+                context_limit=cfg.model.context_limit,
+                endpoint_identity=target.endpoint_identity(),
+                generation_params=cfg.model.generation.model_dump(),
+                target_mode=target_mode,
+            )
+            rdir = store.create_run(manifest, run_plan)
 
-        store = RunStore(base_dir / cfg.report.output_dir)
-        rdir = store.create_run(manifest, run_plan)
         cases_by_id = {c.case_id: c for c in cases}
 
         try:
@@ -286,20 +405,25 @@ def run(
                 temperature=cfg.model.generation.temperature,
                 top_p=cfg.model.generation.top_p,
                 redact_raw_responses=cfg.report.redact_raw_responses,
+                token_safety_margin=cfg.model.token_safety_margin,
+                max_retries=cfg.model.max_retries,
                 allow_post_retry=cfg.application.allow_post_retry,
                 has_idempotency_key=bool(cfg.application.idempotency_key_header),
+                existing_results=existing_results,
+                initial_attempt_offsets=attempt_offsets,
             )
         finally:
             target.close()
 
         grade_results(results, cases_by_id)
-        # Re-write graded results to results.jsonl
-        (rdir / "results.jsonl").write_text(
-            "\n".join(r.model_dump_json() for r in results) + ("\n" if results else ""),
-            encoding="utf-8",
-        )
+        store.write_results_atomic(manifest.run_id, results)
 
-        metrics = aggregate_metrics(results, run_plan.total_requests, pricing=cfg.pricing)
+        metrics = aggregate_metrics(
+            results,
+            run_plan.total_requests,
+            pricing=cfg.pricing,
+            model_context_limit=run_plan.model_context_limit,
+        )
         baseline_path = baseline or (
             base_dir / cfg.comparison.baseline_path if cfg.comparison.baseline_path else None
         )
@@ -365,7 +489,12 @@ def baseline_save(
         store = RunStore(base_dir / cfg.report.output_dir)
         target_ref: str | Path = run_id if run_id else (store.output_dir / "latest.json")
         manifest, plan_obj, results = store.load_run(target_ref)
-        metrics = aggregate_metrics(results, plan_obj.total_requests, pricing=cfg.pricing)
+        metrics = aggregate_metrics(
+            results,
+            plan_obj.total_requests,
+            pricing=cfg.pricing,
+            model_context_limit=plan_obj.model_context_limit,
+        )
         if output is not None:
             out_path = output
         elif cfg.comparison.baseline_path:
@@ -392,7 +521,12 @@ def compare(
         store = RunStore(base_dir / cfg.report.output_dir)
         base_art = load_baseline(baseline)
         cand_manifest, cand_plan, cand_results = store.load_run(candidate)
-        cand_metrics = aggregate_metrics(cand_results, cand_plan.total_requests, pricing=cfg.pricing)
+        cand_metrics = aggregate_metrics(
+            cand_results,
+            cand_plan.total_requests,
+            pricing=cfg.pricing,
+            model_context_limit=cand_plan.model_context_limit,
+        )
         comp = calculate_deltas(
             base_art,
             cand_manifest,
@@ -440,6 +574,7 @@ def positional_compare(
             tok.tokenizer_identity(),
             profile_override=profile,
             positional_profile_names=[prof_a.name, prof_b.name],
+            tokenizer=tok,
         )
         typer.echo(
             f"Positional compare '{prof_a.name}' vs '{prof_b.name}': "
@@ -502,6 +637,8 @@ def positional_compare(
                     temperature=cfg.model.generation.temperature,
                     top_p=cfg.model.generation.top_p,
                     redact_raw_responses=cfg.report.redact_raw_responses,
+                    token_safety_margin=cfg.model.token_safety_margin,
+                    max_retries=cfg.model.max_retries,
                 )
                 all_results.extend(part)
             finally:
@@ -512,7 +649,12 @@ def positional_compare(
         (rdir / "positional_comparison.json").write_text(
             json.dumps(pos_summary, indent=2), encoding="utf-8"
         )
-        metrics = aggregate_metrics(all_results, run_plan.total_requests, pricing=cfg.pricing)
+        metrics = aggregate_metrics(
+            all_results,
+            run_plan.total_requests,
+            pricing=cfg.pricing,
+            model_context_limit=run_plan.model_context_limit,
+        )
         verdict = evaluate_policy(metrics, None, cfg.gate, baseline_expected=False)
         store.finalize_run(manifest, RunStatus.COMPLETED, metrics=metrics, verdict=verdict)
         write_html_report(
@@ -546,7 +688,12 @@ def report(
         base_dir = config.resolve().parent
         store = RunStore(base_dir / cfg.report.output_dir)
         manifest, plan_obj, results = store.load_run(run_ref)
-        metrics = aggregate_metrics(results, plan_obj.total_requests, pricing=cfg.pricing)
+        metrics = aggregate_metrics(
+            results,
+            plan_obj.total_requests,
+            pricing=cfg.pricing,
+            model_context_limit=plan_obj.model_context_limit,
+        )
         verdict = evaluate_policy(metrics, None, cfg.gate, baseline_expected=False)
         rdir = store.run_dir(manifest.run_id)
 
