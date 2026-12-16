@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from contextproof.errors import TokenizerError
 from contextproof.tokenization.base import BaseTokenizer
 from contextproof.tokenization.huggingface import HuggingFaceTokenizer
 from contextproof.tokenization.tiktoken_adapter import TiktokenTokenizer
 
 
+@lru_cache(maxsize=16)
 def load_tokenizer(spec: str, revision: str | None = None) -> BaseTokenizer:
     """Load a tokenizer from 'tiktoken:<encoding>' or 'hf:<model_or_path>' or local path."""
     if spec.startswith("tiktoken:"):
