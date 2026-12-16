@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import socket
 import time
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ import httpx
 from contextproof.config import ApplicationConfig
 from contextproof.errors import SecurityError, TargetError
 from contextproof.targets.base import BaseTarget, TargetRequest, TargetResponse
-from contextproof.targets.openai_compatible import TransportError
+from contextproof.targets.openai_compatible import TransportError, classify_httpx_exception
 
 
 def resolve_json_pointer(payload: Any, pointer: str | None) -> Any:
@@ -40,7 +41,27 @@ def resolve_json_pointer(payload: Any, pointer: str | None) -> Any:
     return cur
 
 
-def _validate_target_url(url: str, config: ApplicationConfig) -> None:
+def _is_prohibited_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True if IP is private, loopback, link-local, reserved, unspecified, or multicast."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        if _is_prohibited_ip(ip.ipv4_mapped):
+            return True
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_unspecified
+        or ip.is_multicast
+    )
+
+
+def _validate_target_url(
+    url: str,
+    config: ApplicationConfig,
+    *,
+    resolve_dns: bool = True,
+) -> None:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         raise SecurityError(f"Unsupported application URL scheme: {parsed.scheme}")
@@ -54,15 +75,45 @@ def _validate_target_url(url: str, config: ApplicationConfig) -> None:
         )
 
     if not config.allow_private_networks:
+        low_host = host.casefold().rstrip(".")
+        if low_host in {"localhost", "localhost.localdomain", "metadata.google.internal"} or low_host.endswith(
+            ".localhost"
+        ):
+            raise SecurityError(
+                f"Blocked local/metadata hostname '{host}'. "
+                "Set allow_private_networks: true for local testing."
+            )
         try:
             ip = ipaddress.ip_address(host)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+        except ValueError:
+            ip = None
+
+        if ip is not None:
+            if _is_prohibited_ip(ip):
                 raise SecurityError(
                     f"Blocked private/metadata IP target '{host}'. "
                     "Set allow_private_networks: true for local testing."
                 )
-        except ValueError:
-            pass
+        elif resolve_dns:
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            try:
+                addrinfos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except socket.gaierror as exc:
+                raise TargetError(f"Failed to resolve application host '{host}': {exc}") from exc
+            for info in addrinfos:
+                sockaddr = info[4]
+                if not sockaddr:
+                    continue
+                resolved_ip_str = str(sockaddr[0]).split("%", 1)[0]
+                try:
+                    resolved_ip = ipaddress.ip_address(resolved_ip_str)
+                except ValueError:
+                    continue
+                if _is_prohibited_ip(resolved_ip):
+                    raise SecurityError(
+                        f"Blocked application host '{host}' resolving to prohibited IP '{resolved_ip_str}'. "
+                        "Set allow_private_networks: true for local testing."
+                    )
 
 
 class HttpApplicationTarget(BaseTarget):
@@ -78,7 +129,7 @@ class HttpApplicationTarget(BaseTarget):
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.config = config
-        _validate_target_url(config.url, config)
+        _validate_target_url(config.url, config, resolve_dns=(transport is None))
         self._template: dict[str, Any] | None = None
         if config.request_template:
             tpl_path = (base_dir or Path.cwd()) / config.request_template
@@ -129,10 +180,8 @@ class HttpApplicationTarget(BaseTarget):
                 json=body,
                 headers=headers,
             )
-        except httpx.TimeoutException as exc:
-            raise TransportError(f"Application request timed out: {exc}", is_timeout=True) from exc
         except httpx.HTTPError as exc:
-            raise TransportError(f"Application HTTP error: {exc}") from exc
+            raise classify_httpx_exception(exc) from exc
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
         if resp.is_redirect:

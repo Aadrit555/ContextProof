@@ -23,11 +23,69 @@ class TransportError(TargetError):
         status_code: int | None = None,
         retry_after: float | None = None,
         is_timeout: bool = False,
+        is_connect_timeout: bool = False,
+        is_transient_transport: bool = False,
+        transport_reason: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retry_after = retry_after
         self.is_timeout = is_timeout
+        self.is_connect_timeout = is_connect_timeout
+        self.is_transient_transport = is_transient_transport
+        self.transport_reason = transport_reason
+
+
+def classify_httpx_exception(exc: httpx.HTTPError) -> TransportError:
+    """Classify an httpx.HTTPError into a TransportError with explicit retry provenance."""
+    msg = str(exc)
+    low = msg.casefold()
+    if isinstance(exc, httpx.ConnectTimeout):
+        return TransportError(
+            f"Connection timed out: {exc}",
+            is_timeout=True,
+            is_connect_timeout=True,
+            is_transient_transport=True,
+            transport_reason="connect_timeout",
+        )
+    if isinstance(exc, httpx.TimeoutException):
+        return TransportError(
+            f"Request timed out: {exc}",
+            is_timeout=True,
+            is_connect_timeout=False,
+            is_transient_transport=False,
+            transport_reason="timeout_ambiguous_post",
+        )
+    if isinstance(exc, httpx.ConnectError):
+        if "refused" in low:
+            reason = "connection_refused"
+        elif "reset" in low:
+            reason = "connection_reset"
+        else:
+            reason = "connect_error"
+        return TransportError(
+            f"Connection error: {exc}",
+            is_transient_transport=True,
+            transport_reason=reason,
+        )
+    if isinstance(exc, httpx.RemoteProtocolError):
+        return TransportError(
+            f"Server disconnected unexpectedly: {exc}",
+            is_transient_transport=True,
+            transport_reason="server_disconnected",
+        )
+    if isinstance(exc, (httpx.ReadError, httpx.WriteError)):
+        reason = "connection_reset" if "reset" in low else "io_transport_error"
+        return TransportError(
+            f"Transient transport I/O error: {exc}",
+            is_transient_transport=True,
+            transport_reason=reason,
+        )
+    return TransportError(
+        f"HTTP transport error: {exc}",
+        is_transient_transport=False,
+        transport_reason="permanent_http_error",
+    )
 
 
 class OpenAICompatibleTarget(BaseTarget):
@@ -78,10 +136,8 @@ class OpenAICompatibleTarget(BaseTarget):
         start = time.perf_counter()
         try:
             resp = self._client.post(url, json=payload, headers=self._headers())
-        except httpx.TimeoutException as exc:
-            raise TransportError(f"Request timed out: {exc}", is_timeout=True) from exc
         except httpx.HTTPError as exc:
-            raise TransportError(f"HTTP transport error: {exc}") from exc
+            raise classify_httpx_exception(exc) from exc
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
         if len(resp.content) > self.config.max_response_bytes:

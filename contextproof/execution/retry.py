@@ -10,6 +10,8 @@ TRANSIENT_SERVER_CODES = {502, 503, 504}
 def classify_retry(error: Exception) -> tuple[bool, str]:
     """Return (is_retryable_by_nature, reason_code)."""
     if isinstance(error, TransportError):
+        if error.is_transient_transport:
+            return True, error.transport_reason or "transient_transport"
         if error.is_timeout:
             return False, "timeout_ambiguous_post"
         if error.status_code == 429:
@@ -18,6 +20,8 @@ def classify_retry(error: Exception) -> tuple[bool, str]:
             return True, f"transient_{error.status_code}"
         if error.status_code is not None and 400 <= error.status_code < 500:
             return False, f"client_error_{error.status_code}"
+        if error.transport_reason:
+            return False, error.transport_reason
     return False, "non_retryable"
 
 
