@@ -1,32 +1,10 @@
-import { motion, useReducedMotion } from "motion/react";
+import { useRef } from "react";
+import { motion, useReducedMotion, useScroll, useSpring } from "motion/react";
 
-export function VerticalConnector({
-  heightClass = "h-16 sm:h-24",
-}: {
-  heightClass?: string;
-}) {
-  const reduced = useReducedMotion();
-
-  return (
-    <div
-      className={`relative flex flex-col items-center justify-between ${heightClass} w-4 mx-auto`}
-      aria-hidden="true"
-    >
-      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-      <motion.div
-        initial={reduced ? { scaleY: 1 } : { scaleY: 0 }}
-        whileInView={{ scaleY: 1 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        style={{ originY: 0 }}
-        className="w-px flex-1 bg-white/50"
-      />
-      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-    </div>
-  );
-}
-
-export function HorizontalRule({ className = "" }: { className?: string }) {
+/**
+ * Animated white vector line that draws horizontally across a split section as it enters view.
+ */
+export function HorizontalConnector({ className = "" }: { className?: string }) {
   const reduced = useReducedMotion();
 
   return (
@@ -35,41 +13,65 @@ export function HorizontalRule({ className = "" }: { className?: string }) {
       <motion.div
         initial={reduced ? { scaleX: 1 } : { scaleX: 0 }}
         whileInView={{ scaleX: 1 }}
-        viewport={{ once: true, amount: 0.3 }}
-        transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.2 }}
+        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
         style={{ originX: 0 }}
-        className="h-px flex-1 bg-white/45"
+        className="h-px flex-1 bg-white/55"
       />
       <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
     </div>
   );
 }
 
-export function BranchConnector() {
+/**
+ * Scroll-driven diagonal/orthogonal white connector linking left and right sides across the canvas.
+ */
+export function CrossStageConnector({
+  direction = "left-to-right",
+}: {
+  direction?: "left-to-right" | "right-to-left";
+}) {
   const reduced = useReducedMotion();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start 88%", "end 45%"],
+  });
+  const pathLength = useSpring(scrollYProgress, {
+    stiffness: 110,
+    damping: 22,
+  });
+
+  const d =
+    direction === "left-to-right"
+      ? "M 180 0 V 48 H 1020 V 96"
+      : "M 1020 0 V 48 H 180 V 96";
+  const startX = direction === "left-to-right" ? 180 : 1020;
+  const endX = direction === "left-to-right" ? 1020 : 180;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-6" aria-hidden="true">
+    <div ref={ref} className="w-full max-w-7xl mx-auto px-6 sm:px-12" aria-hidden="true">
       <svg
-        viewBox="0 0 1200 76"
+        viewBox="0 0 1200 96"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-12 sm:h-16 overflow-visible"
+        className="w-full h-14 sm:h-24 overflow-visible"
       >
-        <motion.path
-          d="M600 0V38M600 38H200V76M600 38V76M600 38H1000V76"
-          stroke="rgba(255,255,255,0.5)"
-          strokeWidth="1.25"
-          initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
-          whileInView={{ pathLength: 1 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+        <path
+          d={d}
+          stroke="rgba(255,255,255,0.18)"
+          strokeWidth="1"
         />
-        <circle cx="600" cy="4" r="3.5" fill="white" />
-        <circle cx="600" cy="38" r="3" fill="white" />
-        <circle cx="200" cy="72" r="3.5" fill="white" />
-        <circle cx="600" cy="72" r="3.5" fill="white" />
-        <circle cx="1000" cy="72" r="3.5" fill="white" />
+        <motion.path
+          d={d}
+          stroke="rgba(255,255,255,0.85)"
+          strokeWidth="1.25"
+          style={reduced ? undefined : { pathLength }}
+        />
+        <circle cx={startX} cy="3" r="3.5" fill="white" />
+        <circle cx={startX} cy="48" r="2.5" fill="white" />
+        <circle cx={endX} cy="48" r="2.5" fill="white" />
+        <circle cx={endX} cy="93" r="3.5" fill="white" />
       </svg>
     </div>
   );
