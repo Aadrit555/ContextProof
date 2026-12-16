@@ -1,10 +1,6 @@
-import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { HERO_COPY, PILLARS, VERDICTS } from "../data/showcaseContent";
 import { CrossStageConnector, HorizontalConnector } from "./ConnectorLines";
-
-const VIDEO_URL =
-  "https://res.cloudinary.com/daklr2whx/video/upload/v1778602552/track-video_2_s9lp53.mp4";
 
 function ContextProofMark() {
   return (
@@ -40,7 +36,6 @@ function ContextProofMark() {
 
 export function WhatIsSection() {
   const reduced = useReducedMotion();
-  const [videoFailed, setVideoFailed] = useState(false);
 
   return (
     <section
@@ -141,28 +136,11 @@ export function WhatIsSection() {
         </div>
       </div>
 
-      {/* Bottom Cinematic Video with 100px #FF0000 Gradient Blend */}
-      <div className="relative w-full shrink-0 mt-6">
-        <div className="absolute top-0 left-0 w-full h-[100px] bg-gradient-to-b from-[#FF0000] to-transparent z-10 pointer-events-none" />
-        {videoFailed || reduced ? (
-          <div className="w-full h-[200px] sm:h-[280px] bg-gradient-to-b from-[#FF0000] via-[#450000] to-[#0C0C0C] flex items-end justify-center pb-6 text-white/70 text-xs uppercase tracking-[0.2em]">
-            {reduced
-              ? "Reduced motion active — video autoplay paused"
-              : "Static fallback — video stream unavailable"}
-          </div>
-        ) : (
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            onError={() => setVideoFailed(true)}
-            className="w-full h-auto block object-contain"
-          >
-            <source src={VIDEO_URL} type="video/mp4" />
-          </video>
-        )}
-      </div>
+      {/* Seamless #FF0000 to #0C0C0C section transition */}
+      <div
+        aria-hidden="true"
+        className="w-full h-24 sm:h-32 bg-gradient-to-b from-[#FF0000] to-[#0C0C0C]"
+      />
     </section>
   );
 }
