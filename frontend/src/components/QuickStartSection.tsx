@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { motion, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { QUICKSTART_STEPS } from "../data/showcaseContent";
-import { HorizontalRule, VerticalConnector } from "./ConnectorLines";
+import { CrossStageConnector, HorizontalConnector } from "./ConnectorLines";
 
 const STEP_NOTES: Record<string, { tag: string; detail: string }> = {
   "01": {
@@ -32,8 +32,8 @@ export function QuickStartSection() {
     offset: ["start 80%", "end 70%"],
   });
   const spineScale = useSpring(scrollYProgress, {
-    stiffness: 120,
-    damping: 24,
+    stiffness: 110,
+    damping: 22,
   });
 
   const handleCopy = async (step: string, text: string) => {
@@ -49,46 +49,45 @@ export function QuickStartSection() {
   return (
     <section
       id="quickstart"
-      className="relative w-full bg-[#FF0000] px-6 sm:px-10 py-12 font-manrope overflow-hidden"
+      className="relative w-full bg-[#FF0000] px-6 sm:px-12 py-14 font-manrope overflow-hidden"
     >
-      <VerticalConnector heightClass="h-14 sm:h-20" />
+      <CrossStageConnector direction="left-to-right" />
 
-      {/* Two-sided Quick Start Header */}
-      <div className="max-w-7xl mx-auto pt-8 pb-10">
+      {/* Split Editorial Heading */}
+      <div className="max-w-7xl mx-auto pt-10 pb-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-8">
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -24 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -28 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.65 }}
             className="lg:col-span-6 text-left"
           >
-            <p className="text-[11px] uppercase tracking-[0.28em] text-white/80 mb-3">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-white/75 mb-3">
               How To Use
             </p>
-            <h2 className="font-italiana text-4xl sm:text-5xl md:text-6xl text-white leading-[1.08]">
+            <h2 className="font-italiana text-4xl sm:text-5xl md:text-6xl text-white leading-[1.06]">
               Quick Start in Four Steps
             </h2>
           </motion.div>
           <motion.div
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 24 }}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, x: 28 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.6, delay: 0.08 }}
+            transition={{ duration: 0.65, delay: 0.08 }}
             className="lg:col-span-6 text-left lg:text-right"
           >
             <p className="text-sm sm:text-base text-white/90 font-light max-w-xl lg:ml-auto leading-relaxed">
-              Install locally or wire directly into GitHub Actions. Every step below connects
-              from left to right down the evaluation spine.
+              Install locally or wire into GitHub Actions. No hosted control plane, no
+              LLM-judge gate, and no hidden token approximations.
             </p>
           </motion.div>
         </div>
-        <HorizontalRule />
+        <HorizontalConnector />
       </div>
 
-      {/* Alternating Two-Sided Spine Timeline */}
-      <div ref={timelineRef} className="max-w-7xl mx-auto relative py-6 space-y-10 lg:space-y-14">
-        {/* Scroll-driven center white spine on desktop */}
+      {/* Alternating Two-Sided Scroll Spine */}
+      <div ref={timelineRef} className="max-w-7xl mx-auto relative py-8 space-y-12 lg:space-y-16">
         <div
           aria-hidden="true"
           className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-px bg-white/20"
@@ -103,48 +102,48 @@ export function QuickStartSection() {
           const isLeft = idx % 2 === 0;
           const note = STEP_NOTES[item.step];
 
-          const commandCard = (
+          const commandBlock = (
             <motion.div
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: isLeft ? -32 : 32 }}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, x: isLeft ? -36 : 36 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="relative border border-white/45 bg-[#FF0000] p-6 text-left"
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              className={`relative border-t border-white/40 pt-5 text-left ${
+                isLeft ? "lg:pr-6" : "lg:pl-6"
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
                 <div className="flex items-baseline gap-3">
                   <span className="text-xs font-mono tracking-[0.22em] text-white/75">
                     {item.step}
                   </span>
-                  <h3 className="font-italiana text-2xl sm:text-3xl text-white">
-                    {item.title}
-                  </h3>
+                  <h3 className="font-italiana text-3xl text-white">{item.title}</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleCopy(item.step, item.command)}
-                  className="border border-white/60 px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-white hover:bg-white hover:text-[#FF0000] transition-colors cursor-pointer"
+                  className="text-[11px] uppercase tracking-[0.22em] text-white/85 hover:text-white border-b border-white/50 pb-0.5 cursor-pointer"
                 >
-                  {copiedStep === item.step ? "Copied" : "Copy"}
+                  {copiedStep === item.step ? "Copied ✓" : "Copy"}
                 </button>
               </div>
               <p className="text-xs sm:text-sm text-white/85 font-light mb-4">
                 {item.summary}
               </p>
-              <pre className="border border-white/30 bg-black/15 p-4 text-xs font-mono text-white overflow-x-auto leading-relaxed">
+              <pre className="border-l border-white/55 pl-4 py-1 text-xs font-mono text-white/95 overflow-x-auto leading-relaxed">
                 <code>{item.command}</code>
               </pre>
             </motion.div>
           );
 
-          const noteCard = (
+          const noteBlock = (
             <motion.div
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: isLeft ? 32 : -32 }}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, x: isLeft ? 36 : -36 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.65, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
               className={`hidden lg:flex flex-col justify-center ${
-                isLeft ? "items-start text-left pl-10" : "items-end text-right pr-10"
+                isLeft ? "items-start text-left pl-12" : "items-end text-right pr-12"
               }`}
             >
               <span className="text-[11px] uppercase tracking-[0.25em] text-white/75 mb-2">
@@ -161,27 +160,26 @@ export function QuickStartSection() {
               key={item.step}
               className="relative grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-20 items-center"
             >
-              {/* Center node dot + horizontal branch to card */}
               <span
                 aria-hidden="true"
                 className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white z-10"
               />
               <span
                 aria-hidden="true"
-                className={`hidden lg:block absolute top-1/2 -translate-y-1/2 w-10 h-px bg-white/50 ${
+                className={`hidden lg:block absolute top-1/2 -translate-y-1/2 w-12 h-px bg-white/55 ${
                   isLeft ? "right-1/2" : "left-1/2"
                 }`}
               />
 
               {isLeft ? (
                 <>
-                  <div>{commandCard}</div>
-                  <div>{noteCard}</div>
+                  <div>{commandBlock}</div>
+                  <div>{noteBlock}</div>
                 </>
               ) : (
                 <>
-                  <div className="order-2 lg:order-1">{noteCard}</div>
-                  <div className="order-1 lg:order-2">{commandCard}</div>
+                  <div className="order-2 lg:order-1">{noteBlock}</div>
+                  <div className="order-1 lg:order-2">{commandBlock}</div>
                 </>
               )}
             </div>
@@ -189,13 +187,13 @@ export function QuickStartSection() {
         })}
       </div>
 
-      {/* Full-width Path Resolution Callout */}
+      {/* Minimal Path Resolution Line */}
       <motion.div
         initial={reduced ? { opacity: 1 } : { opacity: 0, y: 14 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.5 }}
-        className="max-w-7xl mx-auto mt-10 border border-white/35 p-5 sm:p-6 text-xs sm:text-sm text-white/90 font-light leading-relaxed flex flex-col md:flex-row md:items-center justify-between gap-4"
+        className="max-w-7xl mx-auto mt-10 pt-5 border-t border-white/30 text-xs sm:text-sm text-white/90 font-light leading-relaxed flex flex-col md:flex-row md:items-center justify-between gap-4"
       >
         <div>
           <strong className="uppercase tracking-[0.18em] font-semibold mr-2">
