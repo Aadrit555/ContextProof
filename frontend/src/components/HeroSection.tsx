@@ -37,15 +37,26 @@ function ContextProofMark() {
 
 export function HeroSection() {
   const reduced = useReducedMotion();
-  const sectionRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start start", "end start"],
+    target: stageRef,
+    offset: ["start start", "end end"],
   });
 
-  const leftY = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, 36]);
-  const artY = useTransform(scrollYProgress, [0, 1], reduced ? [0, 0] : [0, -54]);
-  const lineProgress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 110,
+    damping: 24,
+    restDelta: 0.001,
+  });
+
+  // Painting enters from below (45vh -> 0vh), locks into showcase position (0.55..0.85),
+  // then subtly lifts upward before the sticky stage pushes off-screen into WhatIsSection.
+  const artY = useTransform(smoothProgress, [0, 0.55, 0.85, 1], ["48vh", "0vh", "0vh", "-6vh"]);
+  const artOpacity = useTransform(smoothProgress, [0, 0.12, 0.45, 1], [0, 0.35, 1, 1]);
+  const artScale = useTransform(smoothProgress, [0, 0.55, 1], [0.92, 1, 1]);
+  const connectorPath = useTransform(smoothProgress, [0.1, 0.6], [0, 1]);
+  const leftShiftY = useTransform(smoothProgress, [0, 0.6, 1], [0, 0, -18]);
+  const cueOpacity = useTransform(smoothProgress, [0, 0.2], [0.85, 0]);
 
   const reveal = (fromX: number, delay: number) => ({
     initial: reduced ? { opacity: 1, x: 0 } : { opacity: 0, x: fromX },
@@ -60,105 +71,127 @@ export function HeroSection() {
 
   return (
     <section
-      ref={sectionRef}
+      ref={stageRef}
       id="overview"
-      className="relative w-full min-h-[calc(100vh-4rem)] bg-[#FF0000] flex items-center py-14 sm:py-24 px-6 sm:px-12 font-manrope overflow-hidden"
+      className={`relative w-full bg-[#FF0000] font-manrope ${
+        reduced ? "min-h-[calc(100vh-4rem)]" : "h-[195vh]"
+      }`}
     >
-      {/* Sweeping white vector connecting lines linking left typography & right painting */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1440 760"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="pointer-events-none hidden lg:block absolute inset-0 w-full h-full z-10"
-        preserveAspectRatio="none"
+      <div
+        className={`${
+          reduced
+            ? "min-h-[calc(100vh-4rem)]"
+            : "sticky top-16 h-[calc(100vh-4rem)]"
+        } w-full flex items-center py-8 sm:py-14 px-6 sm:px-12 overflow-hidden`}
       >
-        <motion.path
-          d="M 140 110 H 640 V 350 H 1240"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="1.25"
-          initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-        />
-        <motion.path
-          d="M 640 350 V 640 H 220"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="1.25"
-          initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.3, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        />
-        <motion.path
-          d="M 960 110 V 620 H 1340"
-          stroke="rgba(255,255,255,0.3)"
-          strokeWidth="1"
-          style={reduced ? undefined : { pathLength: lineProgress }}
-        />
-        <circle cx="140" cy="110" r="3.5" fill="white" />
-        <circle cx="640" cy="110" r="3" fill="white" />
-        <circle cx="640" cy="350" r="4" fill="white" />
-        <circle cx="1240" cy="350" r="3.5" fill="white" />
-        <circle cx="220" cy="640" r="3.5" fill="white" />
-      </svg>
+        {/* Sweeping white vector connecting lines linking left typography & rising painting */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1440 760"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="pointer-events-none hidden lg:block absolute inset-0 w-full h-full z-10"
+          preserveAspectRatio="none"
+        >
+          <motion.path
+            d="M 140 110 H 640 V 350"
+            stroke="rgba(255,255,255,0.45)"
+            strokeWidth="1.25"
+            initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+          />
+          <motion.path
+            d="M 640 350 V 640 H 220"
+            stroke="rgba(255,255,255,0.45)"
+            strokeWidth="1.25"
+            initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 1.2, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          />
+          {/* Connector branch to painting draws in as painting rises on scroll */}
+          <motion.path
+            d="M 640 350 H 1240 V 580"
+            stroke="rgba(255,255,255,0.75)"
+            strokeWidth="1.25"
+            style={reduced ? undefined : { pathLength: connectorPath }}
+          />
+          <circle cx="140" cy="110" r="3.5" fill="white" />
+          <circle cx="640" cy="110" r="3" fill="white" />
+          <circle cx="640" cy="350" r="4" fill="white" />
+          <circle cx="220" cy="640" r="3.5" fill="white" />
+        </svg>
 
-      <div className="max-w-7xl mx-auto w-full relative z-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-          {/* Left Side: Mark, Mission, Handwritten Signature, Paragraphs */}
-          <motion.div
-            style={{ y: leftY }}
-            className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left"
-          >
-            <motion.div {...reveal(-24, 0)} className="mb-10">
-              <ContextProofMark />
-            </motion.div>
-
-            <motion.p
-              {...reveal(-24, 0.12)}
-              className="text-white text-[15px] sm:text-[16px] w-full max-w-[400px] leading-[1.6] mb-8 uppercase tracking-wider"
-            >
-              {HERO_COPY.mission}
-            </motion.p>
-
+        <div className="max-w-7xl mx-auto w-full relative z-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+            {/* Left Side: Mark, Mission, Handwritten Signature, Paragraphs */}
             <motion.div
-              {...reveal(-24, 0.22)}
-              className="font-marck text-white text-[72px] sm:text-[96px] xl:text-[120px] leading-none mb-8 select-none"
+              style={reduced ? undefined : { y: leftShiftY }}
+              className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left"
             >
-              {HERO_COPY.signature}
+              <motion.div {...reveal(-24, 0)} className="mb-6 sm:mb-10">
+                <ContextProofMark />
+              </motion.div>
+
+              <motion.p
+                {...reveal(-24, 0.1)}
+                className="text-white text-[14px] sm:text-[16px] w-full max-w-[400px] leading-[1.6] mb-5 sm:mb-8 uppercase tracking-wider"
+              >
+                {HERO_COPY.mission}
+              </motion.p>
+
+              <motion.div
+                {...reveal(-24, 0.2)}
+                className="font-marck text-white text-[56px] sm:text-[90px] xl:text-[120px] leading-none mb-5 sm:mb-8 select-none"
+              >
+                {HERO_COPY.signature}
+              </motion.div>
+
+              <motion.div
+                {...reveal(-24, 0.3)}
+                className="text-white leading-[1.6] w-full max-w-[400px] space-y-4 sm:space-y-6 font-light text-[14px] sm:text-[16px]"
+              >
+                <p>{HERO_COPY.paragraphs[0]}</p>
+                <p>{HERO_COPY.paragraphs[1]}</p>
+              </motion.div>
             </motion.div>
 
+            {/* Right Side: Transparent Cutout Classical Painting Rising from Below on Scroll */}
             <motion.div
-              {...reveal(-24, 0.32)}
-              className="text-white leading-[1.6] w-full max-w-[400px] space-y-6 font-light text-[15px] sm:text-[16px]"
+              style={
+                reduced
+                  ? undefined
+                  : { y: artY, opacity: artOpacity, scale: artScale }
+              }
+              className="lg:col-span-7 relative flex items-center justify-center"
             >
-              <p>{HERO_COPY.paragraphs[0]}</p>
-              <p>{HERO_COPY.paragraphs[1]}</p>
+              <span
+                aria-hidden="true"
+                className="hidden sm:block absolute -top-4 -left-2 w-8 h-8 border-t border-l border-white/60"
+              />
+              <span
+                aria-hidden="true"
+                className="hidden sm:block absolute -bottom-4 -right-2 w-8 h-8 border-b border-r border-white/60"
+              />
+
+              <img
+                src={heroPainting}
+                alt="Classical figures gathered around a laptop and mobile screens"
+                className="w-full h-auto max-h-[28vh] sm:max-h-[36vh] lg:max-h-[560px] object-contain block select-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.28)]"
+              />
             </motion.div>
-          </motion.div>
-
-          {/* Right Side: Transparent Cutout Classical Painting Floating Directly on #FF0000 */}
-          <motion.div
-            style={{ y: artY }}
-            {...reveal(32, 0.15)}
-            className="lg:col-span-7 relative flex items-center justify-center"
-          >
-            {/* Subtle open corner hairlines (no full box) */}
-            <span
-              aria-hidden="true"
-              className="hidden sm:block absolute -top-4 -left-2 w-8 h-8 border-t border-l border-white/60"
-            />
-            <span
-              aria-hidden="true"
-              className="hidden sm:block absolute -bottom-4 -right-2 w-8 h-8 border-b border-r border-white/60"
-            />
-
-            <img
-              src={heroPainting}
-              alt="Classical figures gathered around a laptop and mobile screens"
-              className="w-full h-auto max-h-[560px] object-contain block select-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.28)]"
-            />
-          </motion.div>
+          </div>
         </div>
+
+        {/* Subtle scroll cue at bottom of stage before painting rises */}
+        {!reduced && (
+          <motion.div
+            style={{ opacity: cueOpacity }}
+            className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 text-[10px] uppercase tracking-[0.28em] text-white/80"
+          >
+            Scroll ↓
+          </motion.div>
+        )}
       </div>
     </section>
   );
