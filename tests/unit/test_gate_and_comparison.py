@@ -165,3 +165,20 @@ def test_gate_pass_block_inconclusive_error(tmp_path: Path) -> None:
         expected_changes=["model"],
     )
     assert comp_model_ok.compatible is True
+
+
+def test_gate_per_family_floor_and_advisory_mode() -> None:
+    case = _make_case()
+    cases_by_id = {case.case_id: case}
+    fail_res = grade_results([_make_result("cand-fam", "99")], cases_by_id)
+    fail_metrics = aggregate_metrics(fail_res, total_planned=1)
+
+    fam_policy = GateConfig(
+        per_family_min_accuracy={"single_fact": 0.8},
+        advisory_mode=True,
+    )
+    v = evaluate_policy(fail_metrics, None, fam_policy)
+    assert v.status == VerdictStatus.BLOCK
+    assert v.exit_code == 1
+    assert v.advisory_mode is True
+    assert "FAMILY_FLOOR_VIOLATED:single_fact" in v.reason_codes
