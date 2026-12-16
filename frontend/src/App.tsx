@@ -1,5 +1,5 @@
 import { FilmGrain } from "./components/FilmGrain";
-import { FooterVideoSection } from "./components/FooterVideoSection";
+import { FooterSection } from "./components/FooterSection";
 import { HeroSection } from "./components/HeroSection";
 import { Navbar } from "./components/Navbar";
 import { QuickStartSection } from "./components/QuickStartSection";
@@ -17,7 +17,7 @@ export function App() {
         <WhatIsSection />
         <QuickStartSection />
       </main>
-      <FooterVideoSection />
+      <FooterSection />
     </div>
   );
 }

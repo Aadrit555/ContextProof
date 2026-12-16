@@ -1,6 +1,6 @@
 import { GITHUB_URL } from "../data/showcaseContent";
 
-export function FooterVideoSection() {
+export function FooterSection() {
   return (
     <footer className="w-full bg-[#0C0C0C] border-t border-white/8 text-[#F5F5F5] py-12">
       <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
