@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   DOWNLOAD_ARTIFACTS,
@@ -8,9 +8,57 @@ import {
   RELEASE_VERSION,
 } from "../data/showcaseContent";
 
+interface TransferState {
+  status: "downloading" | "verifying" | "done" | "rate_limited" | "error";
+  loadedBytes: number;
+  totalBytes: number | null;
+  message: string;
+}
+
+interface RateLimitState {
+  limit: number;
+  remaining: number;
+  resetEpoch: number;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function DownloadSection() {
   const reduced = useReducedMotion();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [transfers, setTransfers] = useState<Record<string, TransferState>>({});
+  const [rateLimit, setRateLimit] = useState<RateLimitState | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/rate-limit")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data || typeof data.limit !== "number") return;
+        setRateLimit({
+          limit: data.limit,
+          remaining: data.remaining,
+          resetEpoch: data.reset_epoch,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const syncRateHeaders = (headers: Headers) => {
+    const lim = Number(headers.get("X-RateLimit-Limit"));
+    const rem = Number(headers.get("X-RateLimit-Remaining"));
+    const rst = Number(headers.get("X-RateLimit-Reset"));
+    if (!Number.isNaN(lim) && !Number.isNaN(rem)) {
+      setRateLimit({ limit: lim, remaining: rem, resetEpoch: Number.isNaN(rst) ? 0 : rst });
+    }
+  };
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -19,6 +67,109 @@ export function DownloadSection() {
       setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
     } catch {
       setCopiedId(null);
+    }
+  };
+
+  const handleStreamDownload = async (
+    item: (typeof DOWNLOAD_ARTIFACTS)[number],
+    attempt = 1
+  ): Promise<void> => {
+    setTransfers((prev) => ({
+      ...prev,
+      [item.id]: {
+        status: "downloading",
+        loadedBytes: 0,
+        totalBytes: item.sizeBytes,
+        message: attempt > 1 ? `Retrying stream (attempt ${attempt}/2)...` : "Connecting to edge stream...",
+      },
+    }));
+
+    try {
+      const resp = await fetch(item.href);
+      syncRateHeaders(resp.headers);
+
+      if (resp.status === 429) {
+        const retrySec = Number(resp.headers.get("Retry-After") || "5");
+        setTransfers((prev) => ({
+          ...prev,
+          [item.id]: {
+            status: "rate_limited",
+            loadedBytes: 0,
+            totalBytes: item.sizeBytes,
+            message: `Burst limit reached (429). Retry after ${retrySec}s or use GitHub mirror.`,
+          },
+        }));
+        return;
+      }
+
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+
+      const lenHdr = resp.headers.get("Content-Length");
+      const totalBytes = lenHdr ? Number(lenHdr) : item.sizeBytes;
+      const reader = resp.body?.getReader();
+
+      let blob: Blob;
+      if (!reader) {
+        blob = await resp.blob();
+      } else {
+        const chunks: BlobPart[] = [];
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(new Uint8Array(value));
+            loaded += value.byteLength;
+            setTransfers((prev) => ({
+              ...prev,
+              [item.id]: {
+                status: "downloading",
+                loadedBytes: loaded,
+                totalBytes,
+                message: `Streaming ${formatBytes(loaded)}${totalBytes ? ` / ${formatBytes(totalBytes)}` : ""}`,
+              },
+            }));
+          }
+        }
+        blob = new Blob(chunks, {
+          type: resp.headers.get("Content-Type") || "application/octet-stream",
+        });
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = item.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+
+      setTransfers((prev) => ({
+        ...prev,
+        [item.id]: {
+          status: "done",
+          loadedBytes: blob.size,
+          totalBytes: blob.size,
+          message: `Downloaded ${formatBytes(blob.size)}`,
+        },
+      }));
+    } catch (err) {
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 800));
+        return handleStreamDownload(item, attempt + 1);
+      }
+      setTransfers((prev) => ({
+        ...prev,
+        [item.id]: {
+          status: "error",
+          loadedBytes: 0,
+          totalBytes: item.sizeBytes,
+          message: `Stream error (${err instanceof Error ? err.message : "network"}). Use direct link or mirror.`,
+        },
+      }));
     }
   };
 
@@ -41,84 +192,163 @@ export function DownloadSection() {
 
           <div className="md:col-span-4 flex flex-col justify-end gap-3">
             <p className="text-white/65 text-[15px] leading-relaxed max-w-[400px]">
-              Grab the pre-built v{RELEASE_VERSION} wheel, source tarball, or full repository archive
-              directly from GitHub Releases.
+              Same-origin edge downloads at <code className="text-white/90 font-mono">/downloads/*</code>{" "}
+              with transparent SHA-256 verification and rate-limit headers, backed by v{RELEASE_VERSION} GitHub Releases.
             </p>
-            <div>
+            <div className="flex flex-wrap items-center gap-4 text-[13px]">
               <a
                 href={RELEASE_PAGE_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[13px] text-white/80 hover:text-white underline underline-offset-4 decoration-[#FF0000]"
+                className="text-white/80 hover:text-white underline underline-offset-4 decoration-[#FF0000]"
               >
-                View {RELEASE_TAG} release notes &amp; SHA-256 on GitHub ↗
+                GitHub Release {RELEASE_TAG} ↗
+              </a>
+              <a
+                href="/api/release"
+                target="_blank"
+                rel="noreferrer"
+                className="text-white/70 hover:text-white font-mono text-[12px] underline underline-offset-4 decoration-white/30"
+              >
+                /api/release
+              </a>
+              <a
+                href="/api/rate-limit"
+                target="_blank"
+                rel="noreferrer"
+                className="text-white/70 hover:text-white font-mono text-[12px] underline underline-offset-4 decoration-white/30"
+              >
+                /api/rate-limit
               </a>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-6">
-          {DOWNLOAD_ARTIFACTS.map((item, idx) => (
-            <motion.div
-              key={item.id}
-              initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.55, delay: idx * 0.06 }}
-              className="flex flex-col justify-between bg-[#141414] rounded-2xl p-6 ring-1 ring-white/8 hover:ring-white/20 transition-colors gap-6"
-            >
-              <div className="space-y-3">
-                <span className="inline-block text-[10px] uppercase tracking-[0.2em] text-[#FF0000] font-medium">
-                  {item.badge}
-                </span>
-                <h3 className="text-white text-[20px] font-semibold tracking-[-0.01em]">
-                  {item.title}
-                </h3>
-                <p className="text-white/55 text-[13px] leading-relaxed">
-                  {item.description}
-                </p>
-                <div className="bg-[#0a0a0a] rounded-xl ring-1 ring-white/8 px-3.5 py-2.5 text-[11px] font-mono text-white/85 break-all">
-                  {item.command}
+          {DOWNLOAD_ARTIFACTS.map((item, idx) => {
+            const tx = transfers[item.id];
+            const pct =
+              tx && tx.totalBytes && tx.totalBytes > 0
+                ? Math.min(100, Math.round((tx.loadedBytes / tx.totalBytes) * 100))
+                : tx?.status === "done"
+                  ? 100
+                  : 0;
+
+            return (
+              <motion.div
+                key={item.id}
+                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.55, delay: idx * 0.06 }}
+                className="flex flex-col justify-between bg-[#141414] rounded-2xl p-6 ring-1 ring-white/8 hover:ring-white/20 transition-colors gap-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-block text-[10px] uppercase tracking-[0.2em] text-[#FF0000] font-medium">
+                      {item.badge}
+                    </span>
+                    <a
+                      href={item.mirrorHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-white/45 hover:text-white transition-colors"
+                    >
+                      GitHub Mirror ↗
+                    </a>
+                  </div>
+                  <h3 className="text-white text-[20px] font-semibold tracking-[-0.01em]">
+                    {item.title}
+                  </h3>
+                  <p className="text-white/55 text-[13px] leading-relaxed">{item.description}</p>
+
+                  {item.sha256 && (
+                    <div className="text-[11px] font-mono text-white/45 break-all">
+                      SHA-256: <span className="text-white/70">{item.sha256}</span>
+                    </div>
+                  )}
+
+                  <div className="bg-[#0a0a0a] rounded-xl ring-1 ring-white/8 px-3.5 py-2.5 text-[11px] font-mono text-white/85 break-all">
+                    {item.command}
+                  </div>
+
+                  {tx && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-150 ${
+                            tx.status === "error" || tx.status === "rate_limited"
+                              ? "bg-amber-400"
+                              : "bg-[#FF0000]"
+                          }`}
+                          style={{ width: `${pct || 100}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] font-mono text-white/70">{tx.message}</p>
+                    </div>
+                  )}
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <a
-                  href={item.href}
-                  download={item.filename}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-2.5 rounded-full transition-colors"
-                >
-                  <span>{item.buttonLabel} ↓</span>
-                </a>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <a
+                    href={item.href}
+                    download={item.filename}
+                    className="inline-flex items-center gap-1.5 bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
+                  >
+                    <span>{item.buttonLabel} ↓</span>
+                  </a>
 
-                <button
-                  type="button"
-                  onClick={() => void handleCopy(item.id, item.command)}
-                  className="inline-flex items-center gap-2 bg-white/8 hover:bg-white/15 text-white text-[13px] font-medium px-4 py-2.5 rounded-full transition-colors cursor-pointer"
-                >
-                  <span>{copiedId === item.id ? "Copied ✓" : "Copy pip"}</span>
-                </button>
-              </div>
-            </motion.div>
-          ))}
+                  <button
+                    type="button"
+                    onClick={() => void handleStreamDownload(item)}
+                    className="inline-flex items-center gap-1.5 bg-white/8 hover:bg-white/15 text-white text-[12px] font-medium px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                  >
+                    <span>{tx?.status === "error" ? "Retry Stream" : "Stream + Progress"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(item.id, item.command)}
+                    className="inline-flex items-center gap-1.5 bg-white/8 hover:bg-white/15 text-white text-[12px] font-medium px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                  >
+                    <span>{copiedId === item.id ? "Copied ✓" : "Copy pip"}</span>
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
 
-        <div className="mt-6 bg-[#141414] rounded-2xl ring-1 ring-white/8 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-white/70">
-          <div>
-            <span className="text-white font-medium mr-2">Run Local Web UI after install:</span>
-            <code className="text-white/90 font-mono">contextproof ui</code> opens the loopback
-            FastAPI + React workspace without sending telemetry or keys externally.
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 bg-[#141414] rounded-2xl ring-1 ring-white/8 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-white/70">
+            <div>
+              <span className="text-white font-medium mr-2">Run Local Web UI after install:</span>
+              <code className="text-white/90 font-mono">contextproof ui</code> opens the loopback
+              FastAPI + React workspace without sending keys or payloads externally.
+            </div>
+            <a
+              href={`${GITHUB_URL}/releases`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[12px] uppercase tracking-[0.18em] text-[#FF0000] hover:text-white font-medium shrink-0 transition-colors"
+            >
+              All Releases ↗
+            </a>
           </div>
-          <a
-            href={`${GITHUB_URL}/releases`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[12px] uppercase tracking-[0.18em] text-[#FF0000] hover:text-white font-medium shrink-0 transition-colors"
-          >
-            All Releases ↗
-          </a>
+
+          <div className="lg:col-span-4 bg-[#141414] rounded-2xl ring-1 ring-white/8 px-6 py-4 flex items-center justify-between gap-3 text-[12px] font-mono text-white/70">
+            <div>
+              <div className="text-white font-sans font-medium text-[13px]">Download Burst Policy</div>
+              <div>
+                {rateLimit
+                  ? `${rateLimit.remaining}/${rateLimit.limit} req/min remaining`
+                  : "60 req/min token bucket · Retry-After on 429"}
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-white/8 text-[11px] text-white/85 shrink-0">
+              X-RateLimit-*
+            </span>
+          </div>
         </div>
       </div>
     </section>

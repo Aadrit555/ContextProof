@@ -1,10 +1,19 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import heroPainting from "../assets/hero-painting.png";
-import { GITHUB_URL } from "../data/showcaseContent";
+import {
+  GITHUB_URL,
+  SDIST_DOWNLOAD_PATH,
+  SDIST_FILENAME,
+  SOURCE_ZIP_DOWNLOAD_PATH,
+  SOURCE_ZIP_FILENAME,
+  WHEEL_DOWNLOAD_PATH,
+  WHEEL_FILENAME,
+} from "../data/showcaseContent";
 
 export function HeroSection() {
   const reduced = useReducedMotion();
+  const [copiedPip, setCopiedPip] = useState(false);
   const stageRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll({
     target: stageRef,
@@ -66,16 +75,17 @@ export function HeroSection() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
-                href="#download"
+                href={WHEEL_DOWNLOAD_PATH}
+                download={WHEEL_FILENAME}
                 className="inline-flex items-center bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
               >
-                Download v0.2.0 ↓
+                Download v0.2.0 (.whl) ↓
               </a>
               <a
-                href="#quickstart"
+                href="#download"
                 className="inline-flex items-center bg-white/8 hover:bg-white/15 border border-white/15 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
               >
-                Quick Start
+                All Formats
               </a>
               <a
                 href={GITHUB_URL}
@@ -85,6 +95,48 @@ export function HeroSection() {
               >
                 GitHub ↗
               </a>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-mono text-white/60">
+              <a
+                href={SDIST_DOWNLOAD_PATH}
+                download={SDIST_FILENAME}
+                className="hover:text-white underline underline-offset-4 decoration-white/25"
+              >
+                .tar.gz
+              </a>
+              <span>·</span>
+              <a
+                href={SOURCE_ZIP_DOWNLOAD_PATH}
+                download={SOURCE_ZIP_FILENAME}
+                className="hover:text-white underline underline-offset-4 decoration-white/25"
+              >
+                .zip
+              </a>
+              <span>·</span>
+              <a
+                href="/api/release"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-white underline underline-offset-4 decoration-white/25"
+              >
+                /api/release
+              </a>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`pip install https://pascal.aadrit.space${WHEEL_DOWNLOAD_PATH}`);
+                    setCopiedPip(true);
+                    setTimeout(() => setCopiedPip(false), 1600);
+                  } catch {
+                    setCopiedPip(false);
+                  }
+                }}
+                className="text-white/75 hover:text-[#FF0000] transition-colors cursor-pointer"
+              >
+                {copiedPip ? "pip copied ✓" : "copy pip cmd"}
+              </button>
             </div>
           </motion.div>
         </div>
