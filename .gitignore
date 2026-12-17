@@ -27,3 +27,6 @@ runs/
 # Env files
 .env
 .env.*
+
+# Node dependencies
+node_modules/
