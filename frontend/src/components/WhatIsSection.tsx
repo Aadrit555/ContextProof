@@ -44,6 +44,7 @@ export function WhatIsSection() {
     >
       {/* Simple Red Brand Statement Area with Handwritten Signature */}
       <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 pt-20 md:pt-28 pb-12">
+        <h2 className="sr-only">What is ContextProof</h2>
         <div className="flex flex-col items-center text-center max-w-[900px] mx-auto">
           <motion.div
             initial={reduced ? { opacity: 1 } : { opacity: 0, y: 16 }}
