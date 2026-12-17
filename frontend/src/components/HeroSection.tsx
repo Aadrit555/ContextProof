@@ -37,7 +37,7 @@ export function HeroSection() {
     <section
       ref={stageRef}
       id="overview"
-      className={`relative w-full bg-[#0C0C0C] ${
+      className={`relative w-full bg-[#FF0000] ${
         reduced ? "min-h-[calc(100vh-4rem)]" : "h-[185vh]"
       }`}
     >
@@ -59,7 +59,7 @@ export function HeroSection() {
             <h1 className="font-serif italic text-[42px] sm:text-[56px] md:text-[64px] lg:text-[80px] tracking-[-0.02em] leading-[0.98] text-white">
               Long-context evals,
               <br />
-              <span className="text-[#FF0000]">without the guesswork.</span>
+              <span className="text-black">without the guesswork.</span>
             </h1>
           </motion.div>
 
@@ -69,7 +69,7 @@ export function HeroSection() {
             transition={{ duration: 0.75, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
             className="md:col-span-4 flex flex-col justify-end gap-5"
           >
-            <p className="text-white/65 text-[15px] md:text-base leading-relaxed max-w-[400px]">
+            <p className="text-white/90 text-[15px] md:text-base leading-relaxed max-w-[400px]">
               Python CLI &amp; CI regression gate built to test evidence placement, distractor
               competition, and abstention contracts across real model endpoints.
             </p>
@@ -77,26 +77,26 @@ export function HeroSection() {
               <a
                 href={WHEEL_DOWNLOAD_PATH}
                 download={WHEEL_FILENAME}
-                className="inline-flex items-center bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
+                className="inline-flex items-center bg-white hover:bg-white/90 text-[#FF0000] text-[13px] font-semibold px-4 py-2 rounded-full transition-colors shadow-sm"
               >
                 Download v0.2.0 (.whl) ↓
               </a>
               <a
-                href="#download"
-                className="inline-flex items-center bg-white/8 hover:bg-white/15 border border-white/15 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
+                href="#scale"
+                className="inline-flex items-center bg-black/20 hover:bg-black/30 border border-white/30 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
               >
-                All Formats
+                Eval Scale
               </a>
               <a
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center bg-white/8 hover:bg-white/15 border border-white/15 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
+                className="inline-flex items-center bg-black/20 hover:bg-black/30 border border-white/30 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
               >
                 GitHub ↗
               </a>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-mono text-white/60">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-mono text-white/85">
               <a
                 href={SDIST_DOWNLOAD_PATH}
                 download={SDIST_FILENAME}
@@ -133,7 +133,7 @@ export function HeroSection() {
                     setCopiedPip(false);
                   }
                 }}
-                className="text-white/75 hover:text-[#FF0000] transition-colors cursor-pointer"
+                className="text-white hover:text-black transition-colors cursor-pointer font-semibold"
               >
                 {copiedPip ? "pip copied ✓" : "copy pip cmd"}
               </button>
