@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "motion/react";
 import { GITHUB_URL } from "../data/showcaseContent";
 
@@ -7,20 +8,31 @@ const LINKS = [
   { href: "#scale", label: "Eval Scale" },
   { href: "#download", label: "Download" },
   { href: "#quickstart", label: "Quick Start" },
+  { href: "#faq", label: "FAQ" },
 ];
 
-export function Navbar() {
+export function Navbar({
+  theme,
+  onToggleTheme,
+  onOpenSearch,
+}: {
+  theme: "red" | "noir";
+  onToggleTheme: () => void;
+  onOpenSearch: () => void;
+}) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
     <motion.header
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="sticky top-0 z-50 backdrop-blur-md bg-[#FF0000]/90 border-b border-white/20"
+      className="no-print sticky top-0 z-50 backdrop-blur-md bg-[#FF0000]/90 border-b border-white/20"
     >
-      <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 h-16 flex items-center justify-between gap-6">
+      <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 h-16 flex items-center justify-between gap-4">
         <a
           href="#overview"
-          className="inline-flex items-center gap-2.5 group"
+          className="inline-flex items-center gap-2.5 group shrink-0"
           aria-label="ContextProof Home"
         >
           <svg
@@ -57,33 +69,83 @@ export function Navbar() {
 
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-5 md:gap-8 text-[13px]"
+          className="flex items-center gap-3 sm:gap-5 md:gap-6 text-[13px]"
         >
           {LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="hidden sm:inline text-white/85 hover:text-white transition-colors"
+              className="hidden lg:inline text-white/85 hover:text-white transition-colors"
             >
               {link.label}
             </a>
           ))}
-          <a
-            href="#download"
-            className="text-white/90 hover:text-white transition-colors sm:hidden"
+
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Search site documentation (Ctrl+K)"
+            className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 border border-white/25 text-white text-xs font-mono px-2.5 py-1 rounded-full transition-colors cursor-pointer"
           >
-            Download
-          </a>
+            <span>Search</span>
+            <kbd className="hidden sm:inline text-[10px] opacity-80">Ctrl+K</kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-pressed={theme === "noir"}
+            aria-label={`Switch theme (current: ${theme})`}
+            className="hidden sm:inline-flex items-center gap-1 bg-black/25 hover:bg-black/40 border border-white/25 text-white text-xs font-mono px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+          >
+            {theme === "red" ? "Red" : "Noir"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-expanded={mobileOpen}
+            aria-label="Toggle mobile menu"
+            className="lg:hidden inline-flex items-center bg-black/25 hover:bg-black/40 border border-white/25 text-white text-xs font-mono px-2.5 py-1 rounded-full cursor-pointer"
+          >
+            {mobileOpen ? "Close" : "Menu"}
+          </button>
+
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center bg-white hover:bg-white/90 text-[#FF0000] text-[13px] font-semibold px-4 py-1.5 rounded-full transition-colors"
+            className="inline-flex items-center bg-white hover:bg-white/90 text-[#FF0000] text-[13px] font-semibold px-4 py-1.5 rounded-full transition-colors shrink-0"
           >
             GitHub ↗
           </a>
         </nav>
       </div>
+
+      {mobileOpen && (
+        <div className="lg:hidden border-t border-white/20 bg-black/35 backdrop-blur-md px-5 py-4 flex flex-col gap-2.5 text-sm">
+          {LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              onClick={() => setMobileOpen(false)}
+              className="py-1 text-white hover:underline"
+            >
+              {link.label}
+            </a>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              onToggleTheme();
+              setMobileOpen(false);
+            }}
+            className="sm:hidden text-left py-1 font-mono text-xs text-white/90 cursor-pointer"
+          >
+            Theme: {theme === "red" ? "Uniform Red (#FF0000)" : "Noir (#0C0C0C)"}
+          </button>
+        </div>
+      )}
     </motion.header>
   );
 }
