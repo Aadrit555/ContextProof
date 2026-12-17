@@ -19,7 +19,7 @@ export function FaqSection() {
             </p>
             <h2 className="font-serif italic text-[40px] sm:text-[52px] md:text-[64px] tracking-[-0.02em] leading-[1.02] text-white">
               More{" "}
-              <span className="text-black">Informations.</span>
+              <span className="text-black">Informations</span>
             </h2>
           </div>
           <div className="md:col-span-5 flex items-end">
