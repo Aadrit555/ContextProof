@@ -4,6 +4,7 @@ import { GITHUB_URL } from "../data/showcaseContent";
 const LINKS = [
   { href: "#overview", label: "Overview" },
   { href: "#what-it-is", label: "About" },
+  { href: "#scale", label: "Eval Scale" },
   { href: "#download", label: "Download" },
   { href: "#quickstart", label: "Quick Start" },
 ];
