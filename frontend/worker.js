@@ -207,7 +207,7 @@ function buildReleaseManifest(origin) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     const nowMs = Date.now();
@@ -234,18 +234,41 @@ export default {
         );
       }
       const accept = request.headers.get("Accept") || "";
-      if (accept.includes("application/json") && !accept.includes("text/html")) {
-        return jsonResponse(buildDocsSpec(url.origin), 200, rl);
+      const wantsJson = accept.includes("application/json") && !accept.includes("text/html");
+      const cache = typeof caches !== "undefined" ? caches.default : null;
+      const cacheKey = new Request(`${url.origin}/api/docs?fmt=${wantsJson ? "json" : "html"}`);
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const hitHdrs = new Headers(hit.headers);
+          applyRateLimitHeaders(hitHdrs, rl);
+          hitHdrs.set("X-Edge-Cache", "HIT");
+          return new Response(hit.body, { status: hit.status, headers: hitHdrs });
+        }
+      }
+      if (wantsJson) {
+        const res = jsonResponse(buildDocsSpec(url.origin), 200, rl);
+        res.headers.set("Cache-Control", "public, max-age=300");
+        res.headers.set("Vary", "Accept");
+        if (cache && ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        }
+        return res;
       }
       const headers = new Headers({
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300",
+        Vary: "Accept",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers":
           "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, RateLimit-Limit, RateLimit-Remaining, Retry-After",
       });
       applyRateLimitHeaders(headers, rl);
-      return new Response(buildDocsHtml(url.origin), { status: 200, headers });
+      const htmlResp = new Response(buildDocsHtml(url.origin), { status: 200, headers });
+      if (cache && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(cache.put(cacheKey, htmlResp.clone()));
+      }
+      return htmlResp;
     }
 
     if (path === "/api/rate-limit") {
