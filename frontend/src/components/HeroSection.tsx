@@ -3,6 +3,7 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "mo
 import heroPainting from "../assets/hero-painting.png";
 import {
   GITHUB_URL,
+  HERO_SPLITFLAP_WORDS,
   SDIST_DOWNLOAD_PATH,
   SDIST_FILENAME,
   SOURCE_ZIP_DOWNLOAD_PATH,
@@ -10,6 +11,7 @@ import {
   WHEEL_DOWNLOAD_PATH,
   WHEEL_FILENAME,
 } from "../data/showcaseContent";
+import SplitFlapText from "./SplitFlapText";
 
 export function HeroSection() {
   const reduced = useReducedMotion();
@@ -61,6 +63,19 @@ export function HeroSection() {
               <br />
               <span className="text-black">without the guesswork.</span>
             </h1>
+            <div className="mt-5 inline-flex flex-col items-start gap-2">
+              <SplitFlapText
+                words={[...HERO_SPLITFLAP_WORDS]}
+                tileColor="#ffffff"
+                textColor="#000000"
+                fontSize="clamp(16px, 2.4vw, 28px)"
+                padTo={12}
+                gap={4}
+                tileRadius={6}
+                flipsPerChar={6}
+                cycleDelay={2800}
+              />
+            </div>
           </motion.div>
 
           <motion.div
