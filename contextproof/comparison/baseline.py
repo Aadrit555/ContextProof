@@ -91,9 +91,52 @@ def check_compatibility(
         and "generation" not in allowed
     ):
         reasons.append("Generation parameters mismatch (not declared in expected_changes)")
+    if baseline.execution_mode != candidate.execution_mode and "execution_mode" not in allowed:
+        reasons.append(
+            f"Execution mode mismatch: baseline={baseline.execution_mode.value}, "
+            f"candidate={candidate.execution_mode.value}"
+        )
+    if (
+        baseline.prompt_template_hash
+        and candidate.prompt_template_hash
+        and baseline.prompt_template_hash != candidate.prompt_template_hash
+        and "prompt" not in allowed
+        and "suite" not in allowed
+    ):
+        reasons.append("Prompt template mismatch (not declared in expected_changes)")
     if baseline.model_id != candidate.model_id and "model" not in allowed:
         reasons.append(
             f"Model mismatch (not declared in expected_changes): "
             f"baseline={baseline.model_id}, candidate={candidate.model_id}"
+        )
+    if (
+        baseline.model_revision != candidate.model_revision
+        and "model" not in allowed
+        and "model_revision" not in allowed
+    ):
+        reasons.append(
+            f"Model revision mismatch (not declared in expected_changes): "
+            f"baseline={baseline.model_revision}, candidate={candidate.model_revision}"
+        )
+    if (
+        baseline.endpoint_identity != candidate.endpoint_identity
+        and "model" not in allowed
+        and "endpoint" not in allowed
+    ):
+        reasons.append(
+            f"Endpoint identity mismatch (not declared in expected_changes): "
+            f"baseline={baseline.endpoint_identity}, candidate={candidate.endpoint_identity}"
+        )
+    base_srv = (baseline.served_provider, baseline.served_model)
+    cand_srv = (candidate.served_provider, candidate.served_model)
+    if (
+        any(base_srv)
+        and any(cand_srv)
+        and base_srv != cand_srv
+        and "model" not in allowed
+        and "runtime" not in allowed
+    ):
+        reasons.append(
+            f"RUNTIME_MODEL_DRIFT: baseline served={base_srv}, candidate served={cand_srv}"
         )
     return len(reasons) == 0, reasons
