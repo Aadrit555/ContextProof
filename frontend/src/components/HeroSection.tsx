@@ -190,18 +190,23 @@ export function HeroSection() {
                 ? undefined
                 : { y: artY, opacity: artOpacity, scale: artScale }
             }
-            className="relative z-20 w-full max-w-[760px] flex flex-col items-center"
+            className="relative z-20 w-full max-w-[820px] flex flex-col items-center"
           >
-            <div className="relative w-full bg-[#141414]/80 rounded-2xl ring-1 ring-white/10 p-4 sm:p-6">
-              <div className="flex items-center justify-between text-[11px] text-white/45 pb-3 mb-2 border-b border-white/8">
-                <span>ContextProof · v0.1.1</span>
-                <span>PASS (0) · BLOCK (1) · INCONCLUSIVE (2) · ERROR (3)</span>
-              </div>
+            <div className="relative w-full flex flex-col items-center">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 inset-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.22)_0%,rgba(255,0,0,0)_68%)] blur-2xl"
+              />
               <img
                 src={heroPainting}
                 alt="Classical figures gathered around a laptop and mobile screens"
-                className="w-full h-auto max-h-[30vh] sm:max-h-[38vh] lg:max-h-[420px] object-contain mx-auto block select-none"
+                className="relative w-full h-auto max-h-[34vh] sm:max-h-[42vh] lg:max-h-[460px] object-contain mx-auto block select-none drop-shadow-[0_28px_46px_rgba(0,0,0,0.45)]"
               />
+              <div className="mt-2 flex items-center gap-3 text-[11px] font-mono tracking-[0.2em] uppercase text-white/85">
+                <span>ContextProof · v0.2.0</span>
+                <span aria-hidden="true">·</span>
+                <span>PASS (0) · BLOCK (1) · INCONCLUSIVE (2) · ERROR (3)</span>
+              </div>
             </div>
           </motion.div>
         </div>
