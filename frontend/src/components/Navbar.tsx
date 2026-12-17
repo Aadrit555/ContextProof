@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { motion } from "motion/react";
 import { GITHUB_URL } from "../data/showcaseContent";
 
 const LINKS = [
@@ -23,17 +22,12 @@ export function Navbar({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <motion.header
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="no-print sticky top-0 z-50 backdrop-blur-md bg-[#FF0000]/90 border-b border-white/20"
-    >
+    <header className="no-print sticky top-0 z-50 backdrop-blur-md bg-[#FF0000]/90 border-b border-white/20">
       <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 h-16 flex items-center justify-between gap-4">
         <a
           href="#overview"
           className="inline-flex items-center gap-2.5 group shrink-0"
-          aria-label="ContextProof Home"
+          aria-label="context.proof home"
         >
           <svg
             width="24"
@@ -146,6 +140,6 @@ export function Navbar({
           </button>
         </div>
       )}
-    </motion.header>
+    </header>
   );
 }
