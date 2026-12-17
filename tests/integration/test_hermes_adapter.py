@@ -365,3 +365,62 @@ def test_hermes_fallback_chat_completions_and_cli_discover() -> None:
     res = runner.invoke(app, ["targets", "hermes-setup-preview"])
     assert res.exit_code == 0
     assert "API_SERVER_ENABLED=true" in res.stdout
+
+
+def test_hermes_sse_and_transcript_errors_recorded_in_notes() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        p = req.url.path
+        if p == "/v1/capabilities":
+            return httpx.Response(
+                200,
+                json={
+                    "features": {
+                        "run_submission": True,
+                        "run_status": True,
+                        "run_events_sse": True,
+                        "sessions": True,
+                    }
+                },
+            )
+        if p == "/api/sessions" and req.method == "POST":
+            return httpx.Response(201, json={"session_id": "sess-note-1"})
+        if p == "/v1/runs" and req.method == "POST":
+            return httpx.Response(202, json={"run_id": "run-note-1", "status": "started"})
+        if p == "/v1/runs/run-note-1/events":
+            return httpx.Response(503, json={"error": "sse temporarily down"})
+        if p == "/v1/runs/run-note-1":
+            return httpx.Response(
+                200,
+                json={
+                    "run_id": "run-note-1",
+                    "status": "completed",
+                    "output": "45",
+                    "session_id": "sess-note-1",
+                    "usage": {"input_tokens": 20, "output_tokens": 2},
+                },
+            )
+        if p == "/api/sessions/sess-note-1/messages":
+            return httpx.Response(500, json={"error": "transcript unavailable"})
+        return httpx.Response(404)
+
+    target = HermesAgentTarget(
+        HermesConfig(enabled=True, url="http://127.0.0.1:8642"),
+        transport=httpx.MockTransport(handler),
+        poll_interval_seconds=0.01,
+    )
+    resp = target.complete(
+        TargetRequest(
+            variant_key="v1",
+            case_id="c1",
+            question="count?",
+            system_prompt="",
+            user_prompt="count?",
+            rendered_context="",
+        )
+    )
+    assert resp.answer_text == "45"
+    assert resp.agent_trace is not None
+    notes_joined = " | ".join(resp.agent_trace.notes)
+    assert "SSE stream returned HTTP 503" in notes_joined
+    assert "Session transcript fetch returned HTTP 500" in notes_joined
+

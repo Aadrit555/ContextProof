@@ -212,7 +212,7 @@ def test_http_target_blocks_dns_to_private_ips(monkeypatch: pytest.MonkeyPatch) 
         _validate_target_url(cfg.url, cfg, resolve_dns=True)
 
     # Hostname resolving via DNS to metadata/private IP must be blocked
-    def fake_getaddrinfo(host: str, port: int, type: int = 0) -> list[tuple]:
+    def fake_getaddrinfo(_host: str, port: int, type: int = 0) -> list[tuple]:  # noqa: A002, ARG001
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
@@ -223,7 +223,7 @@ def test_http_target_blocks_dns_to_private_ips(monkeypatch: pytest.MonkeyPatch) 
         _validate_target_url(cfg_rebind.url, cfg_rebind, resolve_dns=True)
 
     # IPv4-mapped IPv6 loopback must also be blocked
-    def fake_getaddrinfo_v6(host: str, port: int, type: int = 0) -> list[tuple]:
+    def fake_getaddrinfo_v6(_host: str, port: int, type: int = 0) -> list[tuple]:  # noqa: A002, ARG001
         return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::ffff:127.0.0.1", port, 0, 0))]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo_v6)

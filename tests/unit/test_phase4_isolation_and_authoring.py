@@ -88,3 +88,47 @@ def test_curated_agent_suite_validates() -> None:
     cases = load_suite(repo_root / "examples" / "agent_suite.jsonl")
     assert len(cases) == 3
     validate_suite(cases, {})
+
+
+def test_build_container_command_and_cli_suite_draft(tmp_path: Path) -> None:
+    from contextproof.execution.isolation import build_container_command
+
+    cmd = build_container_command("docker", tmp_path, command=["pytest", "-q"])
+    assert cmd[:6] == ["docker", "run", "--rm", "--read-only", "--network=none", "-v"]
+    assert cmd[-2:] == ["pytest", "-q"]
+
+    ws = stage_agent_workspace(
+        IsolationTier.CONTAINER_ISOLATED,
+        runtime_probe="docker",
+    )
+    try:
+        assert ws.container_runtime == "docker"
+        assert ws.container_command[:5] == ["docker", "run", "--rm", "--read-only", "--network=none"]
+        assert any("container isolation" in w.lower() for w in ws.warnings)
+    finally:
+        ws.cleanup()
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    doc_path = corpus_dir / "policy.txt"
+    doc_path.write_text("All secrets expire in 30 days.", encoding="utf-8")
+    (corpus_dir / "manifest.json").write_text(
+        '[{"source_id": "s1", "title": "Policy", "file": "policy.txt", '
+        '"evidence_blocks": {"e1": "All secrets expire in 30 days."}}]',
+        encoding="utf-8",
+    )
+    cfg_path = tmp_path / "contextproof.yaml"
+    cfg_path.write_text(
+        "project:\n  name: draft-cli\n"
+        "suite:\n  path: ./suite.jsonl\n  corpus_dir: ./corpus\n"
+        "model:\n  base_url: http://127.0.0.1:11434/v1\n  model: test\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    res = runner.invoke(app, ["suite", "draft", "--config", str(cfg_path), "--max-cases", "1"])
+    assert res.exit_code == 0, res.stdout
+    assert "Generated 1 draft test case(s)" in res.stdout
+    drafts = load_suite(tmp_path / "suite.jsonl")
+    assert len(drafts) == 1
+    assert drafts[0].status == CaseStatus.DRAFT
+

@@ -136,7 +136,7 @@ def test_resume_failed_skips_completed_and_avoids_duplicates(tmp_path: Path) -> 
 
     resumed_calls = {"n": 0}
 
-    def healthy_handler(request: httpx.Request) -> httpx.Response:
+    def healthy_handler(_request: httpx.Request) -> httpx.Response:
         resumed_calls["n"] += 1
         return httpx.Response(
             200,
@@ -249,14 +249,12 @@ def test_cli_run_resume_failed_end_to_end(tmp_path: Path, monkeypatch) -> None:
             },
         )
 
-    transport = httpx.MockTransport(handler)
     orig_init = OpenAICompatibleTarget.__init__
 
-    def patched_init(self, config, *, transport=None):
+    def patched_init(self, config, **_kwargs):
         orig_init(self, config, transport=httpx.MockTransport(handler))
 
     monkeypatch.setattr(OpenAICompatibleTarget, "__init__", patched_init)
-    _ = transport  # keep linter happy
 
     runner = CliRunner()
     res1 = runner.invoke(app, ["run", "--config", str(cfg_path)])

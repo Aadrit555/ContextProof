@@ -52,7 +52,7 @@ def test_api_loopback_auth_origin_and_full_run(tmp_path: Path, monkeypatch) -> N
 
     orig_init = OpenAICompatibleTarget.__init__
 
-    def patched_init(self, config, *, transport=None):
+    def patched_init(self, config, **_kwargs):
         orig_init(self, config, transport=httpx.MockTransport(handler))
 
     monkeypatch.setattr(OpenAICompatibleTarget, "__init__", patched_init)
@@ -136,5 +136,26 @@ def test_api_loopback_auth_origin_and_full_run(tmp_path: Path, monkeypatch) -> N
             )
             assert base.status_code == 200
             assert Path(base.json()["baseline_path"]).exists()
+
+            cred_calls: list[tuple[str, str, str]] = []
+            monkeypatch.setattr(
+                "contextproof.api.store_credential",
+                lambda svc, acct, sec: (cred_calls.append((svc, acct, sec)) or True),
+            )
+            cred = client.post(
+                "/api/credentials",
+                json={"service_name": "contextproof", "account": "HERMES_KEY", "secret": "s3cr3t"},
+                headers=auth_hdr,
+            )
+            assert cred.status_code == 200
+            assert cred.json() == {"stored_in_keyring": True, "account": "HERMES_KEY"}
+            assert cred_calls == [("contextproof", "HERMES_KEY", "s3cr3t")]
+
+            stop_missing = client.post("/api/runs/missing-id/stop", headers=auth_hdr)
+            assert stop_missing.status_code == 404
+
+            stop_ok = client.post(f"/api/runs/{run_id}/stop", headers=auth_hdr)
+            assert stop_ok.status_code == 200
+            assert stop_ok.json() == {"run_id": run_id, "status": "stopping"}
     finally:
         os.environ.pop("CONTEXTPROOF_API_KEY", None)

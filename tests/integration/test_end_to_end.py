@@ -159,7 +159,7 @@ def test_end_to_end_reader_mock_transport_and_reports(tmp_path: Path) -> None:
 
 
 def test_http_application_target_extracts_evidence(tmp_path: Path) -> None:
-    def app_handler(request: httpx.Request) -> httpx.Response:
+    def app_handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
             json={"answer": "45", "sources": ["gw-timeout"], "retrieved": ["gw-timeout"]},
