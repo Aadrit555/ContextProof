@@ -98,6 +98,91 @@ function jsonResponse(data, status, rl) {
   return new Response(JSON.stringify(data, null, 2), { status, headers });
 }
 
+function buildDocsSpec(origin) {
+  return {
+    service: "ContextProof Edge Distribution & Metadata API",
+    version: RELEASE_VERSION,
+    release_tag: RELEASE_TAG,
+    base_url: origin,
+    cors: {
+      allow_origin: "*",
+      allow_methods: ["GET", "HEAD", "OPTIONS"],
+      expose_headers: [
+        "Content-Length",
+        "Content-Disposition",
+        "X-Checksum-SHA256",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "RateLimit-Limit",
+        "RateLimit-Remaining",
+        "Retry-After",
+      ],
+    },
+    rate_limit: {
+      strategy: "token-bucket",
+      limit: BUCKET_CAPACITY,
+      window_seconds: 60,
+      refill_rate_per_second: REFILL_PER_SEC,
+      exceeded_status: 429,
+      retry_header: "Retry-After",
+    },
+    endpoints: [
+      { method: "GET", path: "/api/docs", description: "HTML or JSON API & CORS documentation" },
+      { method: "GET", path: "/api/release", description: "Release v0.2.0 artifact & SHA-256 manifest" },
+      { method: "GET", path: "/api/rate-limit", description: "Current IP token-bucket quota status" },
+      {
+        method: "GET/HEAD",
+        path: "/downloads/{filename}",
+        description: "Direct binary download with Content-Disposition: attachment",
+        files: Object.keys(ARTIFACTS),
+      },
+    ],
+  };
+}
+
+function buildDocsHtml(origin) {
+  const rows = Object.entries(ARTIFACTS)
+    .map(
+      ([fn, meta]) =>
+        `<tr><td><code>/downloads/${fn}</code></td><td>${meta.size ?? "latest"}</td><td><code>${meta.sha256 ?? "dynamic archive"}</code></td><td><a href="/downloads/${fn}" download="${fn}">Download</a></td></tr>`
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ContextProof API &amp; CORS Docs</title>
+<style>
+  body { background:#0c0c0c; color:#f5f5f5; font-family:ui-sans-serif,system-ui,sans-serif; max-width:960px; margin:0 auto; padding:40px 20px; line-height:1.6; }
+  h1,h2 { color:#fff; } h1 span { color:#ff0000; }
+  code, pre { background:#141414; border:1px solid #262626; border-radius:8px; padding:2px 6px; font-size:13px; }
+  pre { padding:14px; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; margin:16px 0; background:#141414; border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid #262626; font-size:13px; }
+  a { color:#ff4d4d; text-decoration:none; } a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+  <p><a href="/">← Back to ContextProof v${RELEASE_VERSION}</a></p>
+  <h1>ContextProof Edge <span>/api/docs</span></h1>
+  <p>Public static &amp; release distribution API at <code>${origin}</code>.</p>
+  <h2>Rate Limit Policy (60 req/min Token Bucket)</h2>
+  <p>Every response includes <code>X-RateLimit-Limit: 60</code>, <code>X-RateLimit-Remaining</code>, <code>X-RateLimit-Reset</code>, <code>RateLimit-Policy: 60;w=60</code>. Exceeding burst limits returns <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds).</p>
+  <h2>CORS Headers</h2>
+  <p>All <code>/api/*</code> and <code>/downloads/*</code> routes permit cross-origin browser reads via <code>Access-Control-Allow-Origin: *</code>, <code>Access-Control-Allow-Methods: GET, HEAD, OPTIONS</code>, and expose checksum &amp; rate-limit headers via <code>Access-Control-Expose-Headers</code>.</p>
+  <h2>Download Artifacts</h2>
+  <table><thead><tr><th>Path</th><th>Bytes</th><th>SHA-256</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+  <h2>Endpoints</h2>
+  <pre>curl -i ${origin}/api/release
+curl -i ${origin}/api/rate-limit
+curl -H "Accept: application/json" ${origin}/api/docs
+curl -LO ${origin}/downloads/contextproof-0.2.0-py3-none-any.whl</pre>
+</body>
+</html>`;
+}
+
 function buildReleaseManifest(origin) {
   return {
     name: "contextproof",
@@ -137,6 +222,30 @@ export default {
       });
       applyRateLimitHeaders(headers, rl);
       return new Response(null, { status: 204, headers });
+    }
+
+    if (path === "/api/docs") {
+      const rl = consumeBucket(clientKey, nowMs);
+      if (!rl.allowed) {
+        return jsonResponse(
+          { error: "Rate limit exceeded", retry_after_seconds: rl.retryAfter, limit: BUCKET_CAPACITY },
+          429,
+          rl
+        );
+      }
+      const accept = request.headers.get("Accept") || "";
+      if (accept.includes("application/json") && !accept.includes("text/html")) {
+        return jsonResponse(buildDocsSpec(url.origin), 200, rl);
+      }
+      const headers = new Headers({
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers":
+          "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, RateLimit-Limit, RateLimit-Remaining, Retry-After",
+      });
+      applyRateLimitHeaders(headers, rl);
+      return new Response(buildDocsHtml(url.origin), { status: 200, headers });
     }
 
     if (path === "/api/rate-limit") {
@@ -262,7 +371,7 @@ export default {
     if (path === "/" || path === "/index.html") {
       outHeaders.set(
         "Link",
-        '</downloads/contextproof-0.2.0-py3-none-any.whl>; rel="alternate"; type="application/octet-stream", </api/release>; rel="describedby"; type="application/json"'
+        '</downloads/contextproof-0.2.0-py3-none-any.whl>; rel="alternate"; type="application/octet-stream", </api/release>; rel="describedby"; type="application/json", </api/docs>; rel="service-doc"; type="text/html"'
       );
     }
 

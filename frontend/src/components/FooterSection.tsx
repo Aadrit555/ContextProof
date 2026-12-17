@@ -15,6 +15,14 @@ export function FooterSection() {
 
         <div className="flex flex-wrap items-center gap-3 text-[13px]">
           <a
+            href="/api/docs"
+            target="_blank"
+            rel="noreferrer"
+            className="bg-white/8 hover:bg-white/15 text-white px-4 py-2 rounded-full transition-colors"
+          >
+            API &amp; CORS Docs
+          </a>
+          <a
             href={RELEASE_PAGE_URL}
             target="_blank"
             rel="noreferrer"

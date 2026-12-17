@@ -220,6 +220,14 @@ export function DownloadSection() {
               >
                 /api/rate-limit
               </a>
+              <a
+                href="/api/docs"
+                target="_blank"
+                rel="noreferrer"
+                className="text-white/70 hover:text-white font-mono text-[12px] underline underline-offset-4 decoration-white/30"
+              >
+                /api/docs
+              </a>
             </div>
           </div>
         </div>
