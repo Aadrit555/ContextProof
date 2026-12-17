@@ -359,6 +359,43 @@ def ui(
     launch_local_ui(config_path=config, port=port, open_browser=not no_open)
 
 
+@suite_app.command("draft")
+def suite_draft(
+    config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
+    output: Path | None = typer.Option(
+        None, "--output", "-o", help="Output draft JSONL path (defaults to suite.path)."
+    ),
+    max_cases: int = typer.Option(5, "--max-cases", help="Maximum draft cases to generate from corpus."),
+    append: bool = typer.Option(True, "--append/--overwrite", help="Append to existing suite file or overwrite."),
+) -> None:
+    """Generate unapproved status='draft' test cases from local corpus evidence blocks."""
+    from contextproof.authoring import draft_cases_from_corpus
+    from contextproof.config import load_config
+    from contextproof.corpus import load_source_manifest
+
+    try:
+        cfg = load_config(config)
+        base_dir = config.resolve().parent
+        corpus = load_source_manifest(base_dir / cfg.suite.corpus_dir)
+        drafts = draft_cases_from_corpus(corpus, max_cases=max_cases)
+        out_path = output if output is not None else (base_dir / cfg.suite.path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = "".join(c.model_dump_json() + "\n" for c in drafts)
+        if append and out_path.exists():
+            existing = out_path.read_text(encoding="utf-8")
+            prefix = "" if not existing or existing.endswith("\n") else "\n"
+            out_path.write_text(existing + prefix + payload, encoding="utf-8")
+        else:
+            out_path.write_text(payload, encoding="utf-8")
+        typer.echo(
+            f"Generated {len(drafts)} draft test case(s) in {out_path} "
+            "(status='draft'; review and run 'contextproof suite approve' before execution)."
+        )
+    except ContextProofError as exc:
+        typer.echo(f"Suite draft error: {exc}", err=True)
+        raise typer.Exit(code=exc.exit_code) from exc
+
+
 @suite_app.command("approve")
 def suite_approve(
     suite: Path = typer.Option(..., "--suite", "-s", help="Suite JSONL path."),
