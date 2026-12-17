@@ -1,6 +1,7 @@
 export const GITHUB_URL = "https://github.com/Aadrit555/ContextProof";
 export const RELEASE_VERSION = "0.2.0";
 export const RELEASE_TAG = "v0.2.0";
+export const LAST_UPDATED = "Dec 18, 2026";
 export const RELEASE_PAGE_URL = `${GITHUB_URL}/releases/tag/${RELEASE_TAG}`;
 export const WHEEL_FILENAME = `contextproof-${RELEASE_VERSION}-py3-none-any.whl`;
 export const SDIST_FILENAME = `contextproof-${RELEASE_VERSION}.tar.gz`;
@@ -209,5 +210,44 @@ export const QUICKSTART_STEPS = [
     summary: "Gate future changes against the pinned baseline or recover interrupted runs without re-running completed variants.",
     command:
       "contextproof compare --baseline baselines/main.json --candidate artifacts/latest.json --config examples/contextproof.yaml\ncontextproof run --resume-failed --config examples/contextproof.yaml",
+  },
+] as const;
+
+export const FAQ_ITEMS = [
+  {
+    id: "why-exit-codes",
+    question: "Why does ContextProof enforce four separate CI exit codes (0, 1, 2, 3)?",
+    answer:
+      "Exit 0 (PASS) confirms quality contracts held; Exit 1 (BLOCK) flags real accuracy, evidence, or abstention regressions; Exit 2 (INCONCLUSIVE) prevents incomplete coverage or baseline drift from passing silently; Exit 3 (ERROR) isolates endpoint/transport failures.",
+  },
+  {
+    id: "token-margin",
+    question: "How does model.token_safety_margin prevent context-window overflow?",
+    answer:
+      "Proxy tokenizers such as tiktoken:cl100k_base can undercount native tokenizers (we measured +4.74% undercount on Qwen2-0.5B). Configuring token_safety_margin (e.g. 0.08) inflates preflight estimates deterministically and warns above preflight_warn_utilization while still logging exact provider-reported usage.",
+  },
+  {
+    id: "resume-failed",
+    question: "Does contextproof run --resume-failed re-execute already passing variants?",
+    answer:
+      "No. Resuming validates suite, corpus, and config compatibility against the original manifest, skips valid completed variants, retries only failed or missing ones, preserves full attempt history, and deduplicates results.jsonl.",
+  },
+  {
+    id: "hermes-agent",
+    question: "How does ContextProof integrate with NousResearch Hermes Agent?",
+    answer:
+      "HermesAgentTarget negotiates /v1/capabilities automatically, routes multi-profile /p/<profile>/ paths, streams /v1/runs SSE previews, fetches full tool transcripts via /api/sessions/{id}/messages, enforces expected/forbidden tool policies, and checks local loopback gateways cleanly via contextproof targets discover.",
+  },
+  {
+    id: "relative-paths",
+    question: "How are relative paths like ../baselines/main.json resolved?",
+    answer:
+      "All paths inside contextproof.yaml resolve relative to the configuration file's own parent directory. Inside examples/contextproof.yaml, ../baselines/main.json resolves directly to baselines/main.json.",
+  },
+  {
+    id: "rate-limits",
+    question: "What rate limits and CORS rules apply to pascal.aadrit.space downloads?",
+    answer:
+      "Same-origin /downloads/* and /api/* routes enforce a 60 requests/min token bucket per client IP, emit X-RateLimit-* and RateLimit-Policy headers, return Retry-After on HTTP 429, and expose CORS headers via Access-Control-Allow-Origin: * (documented live at /api/docs).",
   },
 ] as const;
