@@ -136,11 +136,8 @@ export function WhatIsSection() {
         </div>
       </div>
 
-      {/* Seamless #FF0000 to #0C0C0C section transition */}
-      <div
-        aria-hidden="true"
-        className="w-full h-24 sm:h-32 bg-gradient-to-b from-[#FF0000] to-[#0C0C0C]"
-      />
+      {/* Seamless uniform #FF0000 divider */}
+      <div aria-hidden="true" className="w-full h-12 sm:h-16 bg-[#FF0000]" />
     </section>
   );
 }
