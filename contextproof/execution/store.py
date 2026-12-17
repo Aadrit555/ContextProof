@@ -105,6 +105,11 @@ class RunStore:
                     if col_name not in cols:
                         conn.execute(f"ALTER TABLE runs ADD COLUMN {col_name} {col_def}")
                 conn.execute(f"PRAGMA user_version = {CURRENT_DB_VERSION}")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_runs_created_at ON runs(created_at DESC)"
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_results_case_id ON results(case_id)")
 
     def run_dir(self, run_id: str) -> Path:
         return self.output_dir / run_id
@@ -225,10 +230,21 @@ class RunStore:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT run_id, created_at, completed_at, status, model_id,
-                       execution_mode, profile_name, served_model, run_dir
-                FROM runs
-                ORDER BY created_at DESC
+                SELECT r.run_id, r.created_at, r.completed_at, r.status, r.model_id,
+                       r.execution_mode, r.profile_name, r.served_model, r.run_dir,
+                       COALESCE(agg.result_count, 0),
+                       COALESCE(agg.passed_count, 0),
+                       COALESCE(agg.error_count, 0)
+                FROM runs AS r
+                LEFT JOIN (
+                    SELECT run_id,
+                           COUNT(*) AS result_count,
+                           SUM(CASE WHEN passed = 1 THEN 1 ELSE 0 END) AS passed_count,
+                           SUM(CASE WHEN execution_error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
+                    FROM results
+                    GROUP BY run_id
+                ) AS agg ON agg.run_id = r.run_id
+                ORDER BY r.created_at DESC
                 LIMIT ?
                 """,
                 (limit,),
@@ -244,6 +260,9 @@ class RunStore:
                 "profile_name": r[6],
                 "served_model": r[7],
                 "run_dir": r[8],
+                "result_count": r[9],
+                "passed_count": r[10],
+                "error_count": r[11],
             }
             for r in rows
         ]
@@ -267,26 +286,26 @@ class RunStore:
             content = "\n".join(r.model_dump_json() for r in results) + ("\n" if results else "")
             _atomic_write_text(rdir / "results.jsonl", content)
 
+            rows = [
+                (
+                    res.run_id,
+                    res.variant_key,
+                    res.case_id,
+                    (1 if res.answer_grade.passed else 0) if res.answer_grade is not None else None,
+                    res.execution_error,
+                    res.latency_ms,
+                )
+                for res in results
+            ]
             with self._connect() as conn:
-                for res in results:
-                    passed_int: int | None = None
-                    if res.answer_grade is not None:
-                        passed_int = 1 if res.answer_grade.passed else 0
-                    conn.execute(
-                        """
-                        INSERT OR REPLACE INTO results
-                        (run_id, variant_key, case_id, passed, execution_error, latency_ms)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            res.run_id,
-                            res.variant_key,
-                            res.case_id,
-                            passed_int,
-                            res.execution_error,
-                            res.latency_ms,
-                        ),
-                    )
+                conn.executemany(
+                    """
+                    INSERT OR REPLACE INTO results
+                    (run_id, variant_key, case_id, passed, execution_error, latency_ms)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    rows,
+                )
 
     def write_result(self, result: VariantResult) -> None:
         with self._lock:
