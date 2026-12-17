@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
 import uuid
 from collections.abc import Callable
@@ -185,14 +186,12 @@ class HermesAgentTarget(BaseTarget):
         gen = run_data.get("execution_generation")
         if not adm_id or gen is None:
             return
-        try:
+        with contextlib.suppress(httpx.HTTPError):
             self._client.post(
                 self._url(f"/v1/runs/{run_id}/resolve-unknown"),
                 json={"admission_id": adm_id, "execution_generation": int(gen)},
                 headers=self._headers(),
             )
-        except httpx.HTTPError:
-            pass
 
     def stop_run(self, run_id: str, *, poll_timeout: float = 10.0) -> str:
         """Stop an in-flight Hermes run and wait for server terminal settlement."""
@@ -220,8 +219,9 @@ class HermesAgentTarget(BaseTarget):
             self.stop_run(rid)
             self._active_run_ids.discard(rid)
 
-    def _collect_sse_events(self, run_id: str) -> list[HermesSSEEvent]:
+    def _collect_sse_events(self, run_id: str) -> tuple[list[HermesSSEEvent], list[str]]:
         events: list[HermesSSEEvent] = []
+        notes: list[str] = []
         try:
             with self._client.stream(
                 "GET",
@@ -229,14 +229,15 @@ class HermesAgentTarget(BaseTarget):
                 headers=self._headers(),
             ) as stream_resp:
                 if stream_resp.status_code >= 400:
-                    return events
+                    notes.append(f"SSE stream returned HTTP {stream_resp.status_code}.")
+                    return events, notes
                 for ev in parse_sse_lines(stream_resp.iter_lines()):
                     events.append(ev)
                     if self._on_event is not None:
                         self._on_event(ev)
-        except httpx.HTTPError:
-            pass
-        return events
+        except httpx.HTTPError as exc:
+            notes.append(f"SSE stream interrupted: {type(exc).__name__}")
+        return events, notes
 
     def _run_native_turn(
         self,
@@ -293,6 +294,7 @@ class HermesAgentTarget(BaseTarget):
 
         self._active_run_ids.add(run_id)
         sse_events: list[HermesSSEEvent] = []
+        sse_notes: list[str] = []
         approvals_req = 0
         approvals_den = 0
         deadline = time.monotonic() + max_wall_seconds
@@ -300,7 +302,7 @@ class HermesAgentTarget(BaseTarget):
 
         try:
             if caps.supports_run_events:
-                sse_events = self._collect_sse_events(run_id)
+                sse_events, sse_notes = self._collect_sse_events(run_id)
 
             while True:
                 if time.monotonic() > deadline:
@@ -348,7 +350,7 @@ class HermesAgentTarget(BaseTarget):
                     )
 
                 if status in _TERMINAL_RUN_STATUSES:
-                    return run_data, sse_events, approvals_req, approvals_den
+                    return run_data, sse_events, sse_notes, approvals_req, approvals_den
 
                 time.sleep(self._poll_interval)
         finally:
@@ -418,12 +420,13 @@ class HermesAgentTarget(BaseTarget):
 
         last_run: dict[str, Any] = {}
         all_sse: list[HermesSSEEvent] = []
+        all_notes: list[str] = []
         total_req = 0
         total_den = 0
 
         for idx, turn_prompt in enumerate(turns, start=1):
             idem = f"cp:{request.run_id or 'local'}:{request.variant_key}:t{request.trial_index}:m{idx}"
-            run_data, sse_evs, req_cnt, den_cnt = self._run_native_turn(
+            run_data, sse_evs, sse_notes, req_cnt, den_cnt = self._run_native_turn(
                 prompt=turn_prompt,
                 instructions=request.system_prompt or None,
                 session_id=session_id,
@@ -435,6 +438,7 @@ class HermesAgentTarget(BaseTarget):
             )
             last_run = run_data
             all_sse.extend(sse_evs)
+            all_notes.extend(sse_notes)
             total_req += req_cnt
             total_den += den_cnt
 
@@ -447,6 +451,8 @@ class HermesAgentTarget(BaseTarget):
         sse_trace.approvals_requested = max(sse_trace.approvals_requested, total_req)
         sse_trace.approvals_denied = total_den
         sse_trace.terminal_status = str(last_run.get("status") or sse_trace.terminal_status)
+        if all_notes:
+            sse_trace.notes.extend(all_notes)
 
         final_trace = sse_trace
         if effective_sid and caps.supports_sessions:
@@ -467,8 +473,16 @@ class HermesAgentTarget(BaseTarget):
                         session_id=effective_sid,
                         sse_summary=sse_trace,
                     )
-            except httpx.HTTPError:
-                pass
+                    if all_notes:
+                        final_trace.notes.extend(all_notes)
+                else:
+                    sse_trace.notes.append(
+                        f"Session transcript fetch returned HTTP {msg_resp.status_code}."
+                    )
+            except httpx.HTTPError as exc:
+                sse_trace.notes.append(
+                    f"Session transcript fetch failed: {type(exc).__name__}"
+                )
 
         usage = last_run.get("usage") or {}
         runtime = last_run.get("runtime") if isinstance(last_run.get("runtime"), dict) else {}
