@@ -1,4 +1,4 @@
-import { GITHUB_URL } from "../data/showcaseContent";
+import { GITHUB_URL, RELEASE_PAGE_URL, RELEASE_TAG } from "../data/showcaseContent";
 
 export function FooterSection() {
   return (
@@ -14,6 +14,14 @@ export function FooterSection() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-[13px]">
+          <a
+            href={RELEASE_PAGE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-white/8 hover:bg-white/15 text-white px-4 py-2 rounded-full transition-colors"
+          >
+            Releases ({RELEASE_TAG})
+          </a>
           <a
             href={`${GITHUB_URL}/blob/main/docs/QUICKSTART.md`}
             target="_blank"

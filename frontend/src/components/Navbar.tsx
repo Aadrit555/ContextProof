@@ -4,6 +4,7 @@ import { GITHUB_URL } from "../data/showcaseContent";
 const LINKS = [
   { href: "#overview", label: "Overview" },
   { href: "#what-it-is", label: "About" },
+  { href: "#download", label: "Download" },
   { href: "#quickstart", label: "Quick Start" },
 ];
 
@@ -67,10 +68,10 @@ export function Navbar() {
             </a>
           ))}
           <a
-            href="#quickstart"
+            href="#download"
             className="text-white/75 hover:text-white transition-colors sm:hidden"
           >
-            Start
+            Download
           </a>
           <a
             href={GITHUB_URL}

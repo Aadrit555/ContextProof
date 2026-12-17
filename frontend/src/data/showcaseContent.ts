@@ -1,4 +1,46 @@
 export const GITHUB_URL = "https://github.com/Aadrit555/ContextProof";
+export const RELEASE_VERSION = "0.2.0";
+export const RELEASE_TAG = "v0.2.0";
+export const RELEASE_PAGE_URL = `${GITHUB_URL}/releases/tag/${RELEASE_TAG}`;
+export const WHEEL_URL = `${GITHUB_URL}/releases/download/${RELEASE_TAG}/contextproof-${RELEASE_VERSION}-py3-none-any.whl`;
+export const SDIST_URL = `${GITHUB_URL}/releases/download/${RELEASE_TAG}/contextproof-${RELEASE_VERSION}.tar.gz`;
+export const SOURCE_ZIP_URL = `${GITHUB_URL}/archive/refs/heads/main.zip`;
+
+export const DOWNLOAD_ARTIFACTS = [
+  {
+    id: "wheel",
+    badge: "RECOMMENDED · 175 KB",
+    title: "Python Wheel (.whl)",
+    filename: `contextproof-${RELEASE_VERSION}-py3-none-any.whl`,
+    description:
+      "Pre-built universal Python 3.11+ package including CLI, evaluation engine, Hermes adapter, and bundled local Web UI.",
+    href: WHEEL_URL,
+    buttonLabel: "Download .whl",
+    command: `pip install ${WHEEL_URL}`,
+  },
+  {
+    id: "sdist",
+    badge: "SOURCE DIST · 2.7 MB",
+    title: "Source Tarball (.tar.gz)",
+    filename: `contextproof-${RELEASE_VERSION}.tar.gz`,
+    description:
+      "Signed-ready source distribution with pyproject metadata, test suite, examples, and full documentation.",
+    href: SDIST_URL,
+    buttonLabel: "Download .tar.gz",
+    command: `pip install ${SDIST_URL}`,
+  },
+  {
+    id: "zip",
+    badge: "REPOSITORY ARCHIVE",
+    title: "Full Repo Bundle (.zip)",
+    filename: "ContextProof-main.zip",
+    description:
+      "Complete GitHub repository archive containing starter suites, corpus manifests, CI workflows, and frontend source.",
+    href: SOURCE_ZIP_URL,
+    buttonLabel: "Download .zip",
+    command: `pip install git+${GITHUB_URL}.git`,
+  },
+] as const;
 
 export const HERO_COPY = {
   mission:
@@ -39,8 +81,8 @@ export const QUICKSTART_STEPS = [
   {
     step: "01",
     title: "Install",
-    summary: "Clone the repository and install the Python 3.11+ CLI package.",
-    command: "git clone https://github.com/Aadrit555/ContextProof.git && cd ContextProof && pip install .",
+    summary: "Install the v0.2.0 wheel directly via pip or clone from GitHub.",
+    command: `pip install ${WHEEL_URL}\n# or from source:\ngit clone ${GITHUB_URL}.git && cd ContextProof && pip install .`,
   },
   {
     step: "02",

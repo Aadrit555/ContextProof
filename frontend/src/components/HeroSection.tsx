@@ -66,8 +66,14 @@ export function HeroSection() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
-                href="#quickstart"
+                href="#download"
                 className="inline-flex items-center bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
+              >
+                Download v0.2.0 ↓
+              </a>
+              <a
+                href="#quickstart"
+                className="inline-flex items-center bg-white/8 hover:bg-white/15 border border-white/15 text-white text-[13px] font-medium px-4 py-2 rounded-full transition-colors"
               >
                 Quick Start
               </a>
