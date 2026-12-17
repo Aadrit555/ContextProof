@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from contextproof.errors import ValidationError
-from contextproof.models import AnswerContractType, SourceDocument, TestCase
+from contextproof.models import AnswerContractType, CaseStatus, SourceDocument, TestCase
 
 
 def load_suite(path: str | Path) -> list[TestCase]:
@@ -41,10 +41,24 @@ def load_suite(path: str | Path) -> list[TestCase]:
     return cases
 
 
-def validate_case(case: TestCase, corpus: dict[str, SourceDocument]) -> list[str]:
+def validate_case(
+    case: TestCase,
+    corpus: dict[str, SourceDocument],
+    *,
+    allow_drafts: bool = False,
+) -> list[str]:
     """Validate a single case against the corpus; return list of error strings."""
     errors: list[str] = []
-    if not case.source_ids:
+    if case.status == CaseStatus.DRAFT and not allow_drafts:
+        errors.append(
+            f"{case.case_id}: case status is 'draft'; review and set status='approved' before execution"
+        )
+
+    is_agent_case = case.agent_spec is not None
+    if is_agent_case and case.agent_spec is not None:
+        if case.agent_spec.max_turns < 1:
+            errors.append(f"{case.case_id}: agent_spec.max_turns must be >= 1")
+    elif not case.source_ids:
         errors.append(f"{case.case_id}: source_ids cannot be empty")
 
     for sid in case.source_ids:
@@ -57,9 +71,12 @@ def validate_case(case: TestCase, corpus: dict[str, SourceDocument]) -> list[str
             available_evidence.update(corpus[sid].evidence_blocks.keys())
 
     if case.answerable:
-        if case.answer_contract.value is None and case.answer_contract.type != AnswerContractType.JSON_SCHEMA:
+        if (
+            case.answer_contract.value is None
+            and case.answer_contract.type != AnswerContractType.JSON_SCHEMA
+        ):
             errors.append(f"{case.case_id}: answerable case missing answer_contract.value")
-        if not case.required_evidence_ids:
+        if not is_agent_case and not case.required_evidence_ids:
             errors.append(f"{case.case_id}: answerable case missing required_evidence_ids")
     else:
         if case.required_evidence_ids:
@@ -81,11 +98,16 @@ def validate_case(case: TestCase, corpus: dict[str, SourceDocument]) -> list[str
     return errors
 
 
-def validate_suite(cases: list[TestCase], corpus: dict[str, SourceDocument]) -> None:
+def validate_suite(
+    cases: list[TestCase],
+    corpus: dict[str, SourceDocument],
+    *,
+    allow_drafts: bool = False,
+) -> None:
     """Validate all cases in a suite against corpus; raise ValidationError on any failure."""
     all_errors: list[str] = []
     for case in cases:
-        all_errors.extend(validate_case(case, corpus))
+        all_errors.extend(validate_case(case, corpus, allow_drafts=allow_drafts))
     if all_errors:
         raise ValidationError("Suite validation failed:\n  - " + "\n  - ".join(all_errors))
 
