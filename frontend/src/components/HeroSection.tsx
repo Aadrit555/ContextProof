@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
-import heroPainting from "../assets/hero-painting.png";
+import heroPainting from "../assets/hero-painting.webp";
 import {
   GITHUB_URL,
   HERO_SPLITFLAP_WORDS,
@@ -209,6 +209,10 @@ export function HeroSection() {
               />
               <img
                 src={heroPainting}
+                width={1200}
+                height={799}
+                fetchPriority="high"
+                decoding="async"
                 alt="Classical figures gathered around a laptop and mobile screens"
                 className="relative w-full h-auto max-h-[34vh] sm:max-h-[42vh] lg:max-h-[460px] object-contain mx-auto block select-none drop-shadow-[0_28px_46px_rgba(0,0,0,0.45)]"
               />
