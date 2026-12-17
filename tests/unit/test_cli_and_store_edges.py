@@ -112,6 +112,13 @@ def test_store_load_variants_and_cli_report_and_compare(tmp_path: Path) -> None:
     assert store.load_run(rdir)[0].run_id == "run-s1"
     assert store.load_run(rdir / "manifest.json")[0].run_id == "run-s1"
     assert store.load_run(tmp_path / "artifacts" / "latest.json")[0].run_id == "run-s1"
+    listed = store.list_runs()
+    assert listed[0]["result_count"] == 1
+    assert listed[0]["passed_count"] == 1
+    assert listed[0]["error_count"] == 0
+    with store._connect() as conn:
+        idx_names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
+    assert {"idx_runs_created_at", "idx_runs_status", "idx_results_case_id"}.issubset(idx_names)
     with pytest.raises(StorageError):
         store.load_run("missing-run")
 
