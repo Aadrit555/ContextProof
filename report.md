@@ -1,62 +1,41 @@
 # ContextProof Evaluation Report
 
-**Tool**: ContextProof v0.1.0 — CI/CD-first long-context evaluation and regression testing  
-**Date**: 2026-12-15  
+**Tool**: ContextProof v0.2.0 — CI/CD-first long-context evaluation and regression testing  
+**Date**: 2026-12-18  
 **Python**: 3.14.9 (`.venv`) / 3.11 & 3.12 (GitHub Actions)  
-**Platform**: win32 (local), ubuntu-latest (CI)
+**Platform**: win32 (local + RTX 3050 A 4GB GPU), ubuntu/windows/macos (CI)
 
 ---
 
 ## 1. Test Execution Summary
 
-### 1.1 Unit Tests (`tests/unit/`)
-- **Total**: 11 tests
-- **Passed**: 11 (100%)
-- **Failed**: 0
-
-Covered:
-- `test_config_and_suite.py`: example config/suite validation, strict env resolution, unknown key rejection, unknown source rejection.
-- `test_context_builder.py`: 0.10/0.50/0.90 evidence placement, `neutral`/`competitive` filler profiles, `no_evidence_control`, preflight budget failure.
-- `test_graders.py`: typed answer contracts (`integer`, `decimal`, `date`, `enum`, `set`, `json_schema`), evidence set grading (`unavailable` vs precision/recall/exact-set), abstention grading.
-- `test_gate_and_comparison.py`: `PASS` (exit 0), `BLOCK` (exit 1), `INCONCLUSIVE` (exit 2), `ERROR` (exit 3).
-
-### 1.2 Integration Tests (`tests/integration/test_end_to_end.py`)
-- **Total**: 3 tests
-- **Passed**: 3 (100%)
-- **Failed**: 0
-
-Covered:
-- `test_end_to_end_reader_mock_transport_and_reports`: `pr-smoke` plan (37 planned variants = 36 primary + 1 `no_evidence_control`), simulated 429 retry, deterministic grading, `PASS` verdict, JSON/HTML/JUnit XML generation, and deliberate regression `BLOCK` (exit 1).
-- `test_http_application_target_extracts_evidence`: declarative JSON-pointer answer and evidence ID extraction.
-- `test_cli_init_validate_plan_doctor`: CLI end-to-end verification (`init`, `validate`, `plan`, `doctor`).
-
-### 1.3 CI & Static Checks
-- `ruff check .`: All checks passed.
-- `uv build`: Built `dist/contextproof-0.1.0.tar.gz` and `dist/contextproof-0.1.0-py3-none-any.whl`.
-- GitHub Actions (`ContextProof offline checks`, run `49605220491`): `success` on Python 3.11 and 3.12.
+- **`pytest -v`**: **58/58 passed** (`tests/unit/` and `tests/integration/`) covering:
+  - Config/suite validation, draft approval gate (`suite draft` & `suite approve`), `token_safety_margin`, and preflight utilization warnings.
+  - Bounded reader retries, `--resume-failed` recovery, SSRF DNS/connect-time IP pinning, `SecretRegistry`, SQLite `v2` migrations, and `jsonschema` Draft 2020-12 grading.
+  - `HermesAgentTarget` capability negotiation, SSE preview/error notes, session transcripts, approval/unknown resolution, and `GenericAgentHTTPTarget` conformance.
+  - Loopback FastAPI control plane (`/api/plan`, `/api/runs`, SSE streaming, `/api/credentials`, `/api/runs/{id}/stop`) and bundled `contextproof/ui_dist/`.
+- **`ruff check .`**: All checks passed (`0` errors).
+- **Packaging**: Built `contextproof-0.2.0-py3-none-any.whl` (`179,610` B) and `contextproof-0.2.0.tar.gz` (`2,815,953` B); published to GitHub Release `v0.2.0`.
 
 ---
 
-## 2. Historical Issue Resolved
+## 2. Live Local GPU Evaluation (`RTX 3050 A`, `4094 MiB` VRAM)
 
-An earlier commit returned `INCONCLUSIVE` on `test_end_to_end_reader_mock_transport_and_reports` because `aggregate_metrics` excluded `MH-003::no_evidence_control` from `primary` (36) while keeping it in `total_planned` (37), yielding `coverage_ratio = 36/37 < 1.0`. Commit `7e58e66` fixed `aggregate_metrics` to compute `effective_planned = total_planned - diagnostic_controls`, and `junit.py` marks diagnostic controls as `<skipped>`.
+Executed real OpenAI-compatible HTTP inference against cached HuggingFace weights (`PyTorch 2.11.0+cu128`, `Transformers 5.17.0`, `context_limit: 4096`, `lengths: [0.25, 0.50]`, `token_safety_margin: 0.08`, `max_tokens: 48`):
+
+1. **`contextproof validate` & `doctor --check-endpoint`**: Passed (`15` cases, `18` sources, `HTTP 200` on `/v1/models`).
+2. **`contextproof plan --profile pr-smoke`**: `37` planned requests (`36` primary + `1` `no_evidence_control`), raw estimate `103,148` tokens, effective estimate `111,413` tokens (`+8.0%` safety margin), near-limit warning triggered at `94.0%` worst-case utilization.
+3. **`Qwen/Qwen2-0.5B` Baseline (`run-20261217-192650-84078c`)**:
+   - Coverage: `36/36` (`100%`, `0` errors); Accuracy: `5/30` (`16.7%`); Single-Fact: `5/6` (`83.3%`); Multi-Hop/Revision: `0/12`, `0/12`; Abstention: `0/6` (`100%` unsupported).
+   - Position accuracy (`0.10` / `0.50` / `0.90`): `16.7%` / `8.3%` / `16.7%`.
+   - Tokens (`36` primary): `tiktoken` estimated `101,076` vs server actual `105,867` (`+4.74%` undercount absorbed cleanly within the `8.0%` safety margin).
+   - Latency: p50 `5,954.49 ms`, p95 `7,201.62 ms`. Saved as `main` baseline.
+4. **`Qwen/Qwen2.5-0.5B-Instruct` Candidate (`run-20261217-193106-833793`)**:
+   - Coverage: `36/36` (`100%`, `0` errors); Accuracy: `5/30` (`16.7%`); Format Validity: `29/36` (`80.6%`); p50 `5,716.46 ms`, p95 `7,097.58 ms`.
+   - Paired comparison detected critical regression on `SF-002::len=0.85::pos=0.50::fill=neutral`; gate returned **`BLOCK` (exit code `1`)**.
 
 ---
 
-## 3. Live LLM & Positional (RoPE vs. YaRN) Verification Status
+## 3. Edge Showcase Deployment (`https://pascal.aadrit.space/`)
 
-- **Live Reader Endpoint**: Not yet run (no `CONTEXTPROOF_BASE_URL` / `CONTEXTPROOF_MODEL` / `CONTEXTPROOF_API_KEY` configured in this environment).
-- **Live Application Endpoint**: Not yet run.
-- **Live RoPE vs. YaRN Paired Comparison**: Not yet run (requires two live endpoints configured with native RoPE and YaRN scaling).
-
-No synthetic mock-transport outputs are reported as empirical LLM or RoPE/YaRN findings.
-
----
-
-## 4. Next Steps for Live Qualification
-
-1. Configure `CONTEXTPROOF_BASE_URL`, `CONTEXTPROOF_MODEL`, and `CONTEXTPROOF_API_KEY`.
-2. Run `contextproof doctor --check-endpoint --config examples/contextproof.yaml`.
-3. Run `contextproof run --profile pr-smoke --config examples/contextproof.yaml`.
-4. Pin a baseline with `contextproof baseline save --name main`.
-5. Configure `positional_profiles` for native RoPE and YaRN endpoints and run `contextproof positional-compare --profile rope-yarn`.
+- Cloudflare Worker (`pascal-contextproof`) serves React 19 UI + `/downloads/*` direct binary artifacts + `/api/release`, `/api/rate-limit`, and `/api/docs` (HTML & JSON) with CORS headers and `60 req/min` token-bucket rate limiting.
