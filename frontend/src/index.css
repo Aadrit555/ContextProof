@@ -7,3 +7,9 @@
   --font-manrope: "Manrope", sans-serif;
   --font-marck: "Marck Script", cursive;
 }
+
+html,
+body {
+  background-color: #FF0000;
+  color: #FFFFFF;
+}
