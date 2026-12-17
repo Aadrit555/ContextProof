@@ -29,6 +29,10 @@ class TargetResponse:
     server_output_tokens: int | None = None
     latency_ms: float = 0.0
     status_code: int | None = None
+    served_provider: str | None = None
+    served_model: str | None = None
+    route_source: str | None = None
+    agent_trace: Any = None
     raw_payload: dict[str, Any] = field(default_factory=dict)
 
 
@@ -44,3 +48,10 @@ class BaseTarget(ABC):
     @abstractmethod
     def complete(self, request: TargetRequest) -> TargetResponse:
         """Execute a single request and return normalized TargetResponse."""
+
+    def describe_capabilities(self) -> dict[str, Any]:
+        """Return declared or probed capabilities for this target."""
+        return {"target_kind": self.target_kind}
+
+    def close(self) -> None:
+        """Release underlying HTTP/transport resources."""
