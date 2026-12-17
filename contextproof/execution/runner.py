@@ -13,6 +13,7 @@ from contextproof.context.builder import DEFAULT_SYSTEM_TEMPLATE
 from contextproof.context.matrix import build_variant_context
 from contextproof.evaluation.agent import grade_agent_trace
 from contextproof.evaluation.metrics import grade_results
+from contextproof.execution.isolation import StagedWorkspace, stage_agent_workspace
 from contextproof.execution.retry import retry_allowed
 from contextproof.execution.store import RunStore
 from contextproof.models import (
@@ -55,9 +56,18 @@ def _run_single_variant(
     do_sleep: Callable[[float], None],
     cancel_event: threading.Event | None,
     secret_registry: SecretRegistry | None,
+    allow_unsafe_agent: bool = False,
 ) -> VariantResult:
     case = cases_by_id[variant.case_id]
+    staged_ws: StagedWorkspace | None = None
+    workspace_errors: list[str] = []
     if variant.execution_mode == ExecutionMode.AGENT_EVAL or case.agent_spec is not None:
+        if case.agent_spec is not None:
+            staged_ws = stage_agent_workspace(
+                manifest.isolation_tier or case.agent_spec.isolation_tier,
+                case.agent_spec,
+                allow_unsafe_agent=allow_unsafe_agent,
+            )
         sys_prompt = case.system_template or DEFAULT_SYSTEM_TEMPLATE
         user_prompt = case.question
         req = TargetRequest(
@@ -184,12 +194,21 @@ def _run_single_variant(
             break
 
     raw_answer = response.answer_text if response is not None else None
+    if staged_ws is not None:
+        try:
+            if response is not None and case.agent_spec and case.agent_spec.expected_files:
+                workspace_errors = staged_ws.verify_expected_files(case.agent_spec.expected_files)
+        finally:
+            staged_ws.cleanup()
     trace = (
         response.agent_trace
         if (response is not None and isinstance(response.agent_trace, AgentTraceSummary))
         else None
     )
     tool_ok, tool_reasons = grade_agent_trace(trace, case.agent_spec)
+    if workspace_errors:
+        tool_ok = False
+        tool_reasons.extend(workspace_errors)
 
     result = VariantResult(
         run_id=manifest.run_id,
@@ -266,6 +285,7 @@ def execute_plan(
     cancel_event: threading.Event | None = None,
     secret_registry: SecretRegistry | None = None,
     on_progress: Callable[[VariantResult], None] | None = None,
+    allow_unsafe_agent: bool = False,
 ) -> list[VariantResult]:
     """Execute planned variants (supporting concurrency, cancellation, and --resume-failed)."""
     do_sleep = sleep_fn if callable(sleep_fn) else time.sleep
@@ -321,6 +341,7 @@ def execute_plan(
         "do_sleep": do_sleep,
         "cancel_event": cancel_event,
         "secret_registry": secret_registry,
+        "allow_unsafe_agent": allow_unsafe_agent,
     }
 
     if concurrency <= 1 or len(pending) <= 1:

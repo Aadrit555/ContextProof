@@ -358,6 +358,7 @@ def run_project(
             cancel_event=cancel_event,
             secret_registry=prep.secret_registry,
             on_progress=on_progress,
+            allow_unsafe_agent=cfg.hermes.allow_unsafe_agent,
         )
     finally:
         if target_override is None:
