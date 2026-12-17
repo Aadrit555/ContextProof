@@ -29,10 +29,10 @@ export function HeroSection() {
     restDelta: 0.001,
   });
 
-  // Painting rises from below on scroll, locks in place in the showcase frame, then pushes up smoothly
-  const artY = useTransform(smooth, [0, 0.5, 0.85, 1], ["46vh", "0vh", "0vh", "-5vh"]);
-  const artOpacity = useTransform(smooth, [0, 0.14, 0.45, 1], [0, 0.35, 1, 1]);
-  const artScale = useTransform(smooth, [0, 0.5, 1], [0.93, 1, 1]);
+  // Painting starts visible cleanly for LCP, then rises softly into lock position on scroll
+  const artY = useTransform(smooth, [0, 0.45, 0.85, 1], ["8vh", "0vh", "0vh", "-4vh"]);
+  const artOpacity = useTransform(smooth, [0, 0.14, 0.45, 1], [0.95, 1, 1, 1]);
+  const artScale = useTransform(smooth, [0, 0.45, 1], [0.97, 1, 1]);
   const lineDraw = useTransform(smooth, [0.08, 0.58], [0, 1]);
   const cueOpacity = useTransform(smooth, [0, 0.18], [0.75, 0]);
 
@@ -67,14 +67,15 @@ export function HeroSection() {
             <div className="mt-5 inline-flex flex-col items-start gap-2">
               <SplitFlapText
                 words={[...HERO_SPLITFLAP_WORDS]}
+                intro={false}
                 tileColor="#ffffff"
                 textColor="#000000"
                 fontSize="clamp(16px, 2.4vw, 28px)"
                 padTo={12}
                 gap={4}
                 tileRadius={6}
-                flipsPerChar={6}
-                cycleDelay={2800}
+                flipsPerChar={3}
+                cycleDelay={3200}
               />
             </div>
           </motion.div>
