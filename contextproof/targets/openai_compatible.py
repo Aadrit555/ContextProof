@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
 from contextproof.config import ModelConfig
 from contextproof.errors import TargetError
+from contextproof.security import ValidatingHTTPTransport, validate_url
 from contextproof.targets.base import BaseTarget, TargetRequest, TargetResponse
 
 
@@ -100,15 +102,32 @@ class OpenAICompatibleTarget(BaseTarget):
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.config = config
+        validate_url(
+            config.base_url,
+            allow_private_networks=config.allow_private_networks,
+            allow_loopback=True,
+            resolve_dns=(transport is None),
+        )
+        effective_transport = transport
+        if effective_transport is None:
+            effective_transport = ValidatingHTTPTransport(
+                allow_private_networks=config.allow_private_networks,
+                allow_loopback=True,
+                verify=config.verify_tls,
+            )
         self._client = httpx.Client(
             timeout=config.timeout_seconds,
             verify=config.verify_tls,
             follow_redirects=False,
-            transport=transport,
+            transport=effective_transport,
         )
 
     def endpoint_identity(self) -> str:
-        return f"openai-compatible:{self.config.base_url.rstrip('/')}:{self.config.model}"
+        parsed = urlparse(self.config.base_url)
+        host = parsed.hostname or ""
+        port_part = f":{parsed.port}" if parsed.port else ""
+        path = parsed.path.rstrip("/")
+        return f"openai-compatible:{parsed.scheme}://{host}{port_part}{path}:{self.config.model}"
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -182,6 +201,10 @@ class OpenAICompatibleTarget(BaseTarget):
         usage = data.get("usage") or {}
         in_tok = usage.get("prompt_tokens") if isinstance(usage, dict) else None
         out_tok = usage.get("completion_tokens") if isinstance(usage, dict) else None
+        runtime = data.get("runtime") if isinstance(data.get("runtime"), dict) else {}
+        served_model = runtime.get("model") or data.get("model")
+        served_provider = runtime.get("provider")
+        route_source = runtime.get("route_source")
 
         return TargetResponse(
             answer_text=content,
@@ -191,6 +214,9 @@ class OpenAICompatibleTarget(BaseTarget):
             server_output_tokens=int(out_tok) if isinstance(out_tok, int) else None,
             latency_ms=round(elapsed_ms, 2),
             status_code=resp.status_code,
+            served_provider=str(served_provider) if served_provider else None,
+            served_model=str(served_model) if served_model else None,
+            route_source=str(route_source) if route_source else None,
             raw_payload=data,
         )
 
