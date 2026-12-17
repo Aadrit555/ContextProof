@@ -81,7 +81,7 @@ const styles = `
 .split-flap-text__half--top,.split-flap-text__flap--front{top:0}
 .split-flap-text__half--bottom,.split-flap-text__flap--back{bottom:0}
 .split-flap-text__half--bottom,.split-flap-text__flap--back{background:linear-gradient(0deg,rgba(255,255,255,.06),transparent 38%),color-mix(in srgb,var(--split-flap-tile-color,#111827) 92%,black)}
-.split-flap-text__char{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;color:var(--split-flap-text-color,#f8fafc);text-shadow:0 .025em 0 rgba(255,255,255,.16),0 .09em .16em rgba(0,0,0,.42)}
+.split-flap-text__char{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;color:var(--split-flap-text-color,#000000);text-shadow:0 .015em .03em rgba(0,0,0,.12)}
 .split-flap-text__half--top .split-flap-text__char,.split-flap-text__flap--front .split-flap-text__char{top:0}
 .split-flap-text__half--bottom .split-flap-text__char,.split-flap-text__flap--back .split-flap-text__char{bottom:0}
 .split-flap-text__flap{z-index:6;will-change:transform,filter;transform-style:preserve-3d}
@@ -195,8 +195,8 @@ const SplitFlapText = ({
   cycleDelay = 2400,
   charset = 'alphanumeric',
   flipsPerChar = 8,
-  tileColor = '#111827',
-  textColor = '#f8fafc',
+  tileColor = '#ffffff',
+  textColor = '#000000',
   tileRadius = 8,
   gap = 6,
   fontSize = 52,
