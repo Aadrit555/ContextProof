@@ -1,48 +1,16 @@
-"""ContextProof Typer CLI."""
+"""ContextProof Typer CLI delegating all execution/evaluation logic to service.py."""
 
 from __future__ import annotations
 
 import json
 import os
-import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 import typer
 
-from contextproof import GRADER_VERSION, SCHEMA_VERSION
-from contextproof.comparison.baseline import load_baseline, save_baseline
-from contextproof.comparison.paired import calculate_deltas
-from contextproof.config import (
-    ModelConfig,
-    hash_config,
-    load_config,
-    resolve_env_refs,
-    validate_config,
-)
-from contextproof.corpus import hash_sources, load_source_manifest
-from contextproof.errors import ConfigError, ContextBuildError, ContextProofError
-from contextproof.evaluation.metrics import aggregate_metrics, grade_results
-from contextproof.execution.runner import execute_plan
-from contextproof.execution.store import RunStore
-from contextproof.gate.policy import evaluate_policy
+from contextproof import service
+from contextproof.errors import ContextProofError
 from contextproof.gate.verdict import format_verdict_summary
-from contextproof.models import (
-    ProvenanceLevel,
-    RunManifest,
-    RunStatus,
-    VariantResult,
-)
-from contextproof.planning import build_run_plan
-from contextproof.positional.comparison import compare_positional_profiles
-from contextproof.positional.profiles import load_positional_profiles, validate_profile_pair
-from contextproof.reporting.html_report import write_html_report
-from contextproof.reporting.json_report import write_json_report
-from contextproof.reporting.junit import write_junit_report
-from contextproof.suite import hash_suite, load_suite, validate_suite
-from contextproof.targets.http_application import HttpApplicationTarget
-from contextproof.targets.openai_compatible import OpenAICompatibleTarget
 from contextproof.tokenization import load_tokenizer
 
 app = typer.Typer(
@@ -52,19 +20,6 @@ app = typer.Typer(
 )
 baseline_app = typer.Typer(help="Manage pinned evaluation baselines.")
 app.add_typer(baseline_app, name="baseline")
-
-
-def _load_and_prepare(
-    config_path: Path, *, strict_env: bool = False
-) -> tuple[object, list[str], dict, list]:
-    cfg = load_config(config_path)
-    cfg, unresolved = resolve_env_refs(cfg, strict=False)
-    base_dir = config_path.resolve().parent
-    warnings = validate_config(cfg, base_dir=base_dir, require_resolved_model=strict_env)
-    corpus = load_source_manifest(base_dir / cfg.suite.corpus_dir)
-    cases = load_suite(base_dir / cfg.suite.path)
-    validate_suite(cases, corpus)
-    return cfg, unresolved + warnings, corpus, cases
 
 
 @app.command()
@@ -151,14 +106,14 @@ def validate(
 ) -> None:
     """Validate config schema, corpus hashes, suite contracts, and tokenizer."""
     try:
-        cfg, warnings, corpus, cases = _load_and_prepare(config, strict_env=False)
-        tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
+        prep = service.load_and_prepare(config, strict_env=False)
+        tok = load_tokenizer(prep.config.model.tokenizer, revision=prep.config.model.tokenizer_revision)
         ident = tok.tokenizer_identity()
         typer.echo(
-            f"Valid: {len(cases)} cases, {len(corpus)} sources, "
+            f"Valid: {len(prep.cases)} cases, {len(prep.corpus)} sources, "
             f"tokenizer={ident.backend}:{ident.name}"
         )
-        for w in warnings:
+        for w in prep.warnings:
             typer.echo(f"Warning: {w}")
     except ContextProofError as exc:
         typer.echo(f"Validation error: {exc}", err=True)
@@ -172,28 +127,23 @@ def doctor(
 ) -> None:
     """Check tokenizer, environment variables, and optional endpoint reachability."""
     try:
-        cfg, warnings, corpus, cases = _load_and_prepare(config, strict_env=False)
-        tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
+        prep = service.load_and_prepare(config, strict_env=False)
+        tok = load_tokenizer(prep.config.model.tokenizer, revision=prep.config.model.tokenizer_revision)
         ident = tok.tokenizer_identity()
         typer.echo(f"[OK] Tokenizer: {ident.backend}:{ident.name}")
-        typer.echo(f"[OK] Suite & Corpus: {len(cases)} cases, {len(corpus)} sources")
-        api_key_present = bool(os.environ.get(cfg.model.api_key_env))
+        typer.echo(f"[OK] Suite & Corpus: {len(prep.cases)} cases, {len(prep.corpus)} sources")
+        key_env = prep.config.hermes.api_key_env if prep.config.hermes.enabled else prep.config.model.api_key_env
+        api_key_present = bool(os.environ.get(key_env))
         typer.echo(
-            f"[{'OK' if api_key_present else 'WARN'}] Env {cfg.model.api_key_env}: "
+            f"[{'OK' if api_key_present else 'WARN'}] Env {key_env}: "
             f"{'set' if api_key_present else 'not set'}"
         )
-        for w in warnings:
+        for w in prep.warnings:
             typer.echo(f"[WARN] {w}")
 
         if check_endpoint:
-            cfg_strict, _ = resolve_env_refs(cfg, strict=True)
-            url = cfg_strict.model.base_url.rstrip("/") + "/models"
-            headers = {}
-            key = os.environ.get(cfg_strict.model.api_key_env, "")
-            if key:
-                headers["Authorization"] = f"Bearer {key}"
-            resp = httpx.get(url, headers=headers, timeout=10.0, verify=cfg_strict.model.verify_tls)
-            typer.echo(f"[{'OK' if resp.status_code < 400 else 'WARN'}] Endpoint {url} -> HTTP {resp.status_code}")
+            url, status_code = service.check_endpoint_health(config)
+            typer.echo(f"[{'OK' if status_code < 400 else 'WARN'}] Endpoint {url} -> HTTP {status_code}")
     except Exception as exc:
         typer.echo(f"Doctor check failed: {exc}", err=True)
         raise typer.Exit(code=3) from exc
@@ -206,16 +156,7 @@ def plan(
 ) -> None:
     """Build and display exact request and token budget without calling any endpoint."""
     try:
-        cfg, _, corpus, cases = _load_and_prepare(config, strict_env=False)
-        tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
-        run_plan = build_run_plan(
-            cfg,
-            cases,
-            corpus,
-            tok.tokenizer_identity(),
-            profile_override=profile,
-            tokenizer=tok,
-        )
+        _, run_plan = service.plan_project(config, profile=profile)
         typer.echo(f"Plan ID: {run_plan.plan_id}")
         typer.echo(f"Profile: {run_plan.profile_name}")
         typer.echo(f"Planned requests: {run_plan.total_requests}")
@@ -240,47 +181,6 @@ def plan(
         raise typer.Exit(code=exc.exit_code) from exc
 
 
-def _validate_resume_compatibility(
-    manifest: RunManifest,
-    orig_plan: object,
-    cfg: object,
-    cases: list,
-    corpus: dict,
-    tok_ident: object,
-    target_mode: str,
-    profile_override: str | None,
-) -> None:
-    """Reject resuming if configuration, suite, corpus, or target identity changed."""
-    if manifest.target_mode == "positional_compare":
-        raise ConfigError("Cannot resume positional_compare runs via `contextproof run --resume-failed`")
-    if manifest.target_mode != target_mode:
-        raise ConfigError(
-            f"Resume incompatible: original target_mode={manifest.target_mode}, current={target_mode}"
-        )
-    if manifest.config_hash != hash_config(cfg):
-        raise ConfigError("Resume incompatible: configuration hash differs from original run")
-    if manifest.suite_hash != hash_suite(cases):
-        raise ConfigError("Resume incompatible: suite hash differs from original run")
-    if manifest.corpus_hash != hash_sources(corpus):
-        raise ConfigError("Resume incompatible: corpus hash differs from original run")
-    if manifest.model_id != cfg.model.model:
-        raise ConfigError(
-            f"Resume incompatible: original model={manifest.model_id}, current={cfg.model.model}"
-        )
-    if manifest.tokenizer != tok_ident:
-        raise ConfigError("Resume incompatible: tokenizer differs from original run")
-    if manifest.context_limit is not None and manifest.context_limit != cfg.model.context_limit:
-        raise ConfigError(
-            f"Resume incompatible: original context_limit={manifest.context_limit}, "
-            f"current={cfg.model.context_limit}"
-        )
-    if profile_override and getattr(orig_plan, "profile_name", None) != profile_override:
-        raise ConfigError(
-            f"Resume incompatible: original profile={getattr(orig_plan, 'profile_name', None)}, "
-            f"requested={profile_override}"
-        )
-
-
 @app.command()
 def run(
     config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
@@ -299,175 +199,32 @@ def run(
 ) -> None:
     """Execute planned variants against target endpoint, grade, compare, and gate."""
     try:
-        cfg, warnings, corpus, cases = _load_and_prepare(config, strict_env=True)
-        base_dir = config.resolve().parent
-        tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
-        store = RunStore(base_dir / cfg.report.output_dir)
-
-        target_mode = "application" if cfg.application.enabled else "reader"
-
-        if resume_failed:
-            target_ref: str | Path = run_id if run_id else (store.output_dir / "latest.json")
-            manifest, run_plan, existing_results = store.load_run(target_ref)
-            _validate_resume_compatibility(
-                manifest,
-                run_plan,
-                cfg,
-                cases,
-                corpus,
-                tok.tokenizer_identity(),
-                target_mode,
-                profile,
-            )
-            completed_keys = {
-                r.variant_key for r in existing_results if r.execution_error is None
-            }
-            pending_count = sum(
-                1 for v in run_plan.variants if v.variant_key not in completed_keys
-            )
-            attempts = store.load_attempts(manifest.run_id)
-            attempt_offsets: dict[str, int] = {}
-            for att in attempts:
-                prev_max = attempt_offsets.get(att.variant_key, 0)
-                if att.attempt_number > prev_max:
-                    attempt_offsets[att.variant_key] = att.attempt_number
-            rdir = store.run_dir(manifest.run_id)
-            store.mark_running(manifest)
-            typer.echo(
-                f"Resuming {manifest.run_id}: {len(completed_keys)} completed skipped, "
-                f"{pending_count} failed/missing to execute..."
-            )
-        else:
-            run_plan = build_run_plan(
-                cfg,
-                cases,
-                corpus,
-                tok.tokenizer_identity(),
-                profile_override=profile,
-                tokenizer=tok,
-            )
-            if run_plan.min_remaining_capacity_tokens < 0:
-                raise ContextBuildError(
-                    run_plan.preflight_warnings[0]
-                    if run_plan.preflight_warnings
-                    else "Effective input tokens exceed configured model context_limit"
+        def _on_start(manifest, run_plan, skipped: int, pending: int) -> None:
+            if resume_failed:
+                typer.echo(
+                    f"Resuming {manifest.run_id}: {skipped} completed skipped, "
+                    f"{pending} failed/missing to execute..."
                 )
-            for warn in run_plan.preflight_warnings:
-                typer.echo(f"[WARN] {warn}")
-                warnings.append(warn)
-            typer.echo(
-                f"Executing {run_plan.total_requests} planned requests "
-                f"(raw est. {run_plan.estimated_input_tokens}, "
-                f"effective est. {run_plan.effective_estimated_input_tokens} input tokens)..."
-            )
-            existing_results = None
-            attempt_offsets = {}
+            else:
+                for warn in run_plan.preflight_warnings:
+                    typer.echo(f"[WARN] {warn}")
+                typer.echo(
+                    f"Executing {run_plan.total_requests} planned requests "
+                    f"(raw est. {run_plan.estimated_input_tokens}, "
+                    f"effective est. {run_plan.effective_estimated_input_tokens} input tokens)..."
+                )
 
-        if cfg.application.enabled:
-            target = HttpApplicationTarget(cfg.application, base_dir=base_dir)
-        else:
-            target = OpenAICompatibleTarget(cfg.model)
-
-        if not resume_failed:
-            new_run_id = f"run-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
-            manifest = RunManifest(
-                run_id=new_run_id,
-                schema_version=SCHEMA_VERSION,
-                grader_version=GRADER_VERSION,
-                created_at=datetime.now(UTC).isoformat(),
-                status=RunStatus.RUNNING,
-                config_hash=hash_config(cfg),
-                suite_hash=hash_suite(cases),
-                corpus_hash=hash_sources(corpus),
-                model_id=cfg.model.model,
-                model_revision=cfg.model.model_revision,
-                tokenizer=tok.tokenizer_identity(),
-                context_limit=cfg.model.context_limit,
-                endpoint_identity=target.endpoint_identity(),
-                generation_params=cfg.model.generation.model_dump(),
-                target_mode=target_mode,
-            )
-            rdir = store.create_run(manifest, run_plan)
-
-        cases_by_id = {c.case_id: c for c in cases}
-
-        try:
-            results = execute_plan(
-                plan=run_plan,
-                manifest=manifest,
-                cases_by_id=cases_by_id,
-                corpus=corpus,
-                tokenizer=tok,
-                target=target,
-                store=store,
-                seed=cfg.experiment.seed,
-                max_tokens=cfg.model.generation.max_tokens,
-                temperature=cfg.model.generation.temperature,
-                top_p=cfg.model.generation.top_p,
-                redact_raw_responses=cfg.report.redact_raw_responses,
-                token_safety_margin=cfg.model.token_safety_margin,
-                max_retries=cfg.model.max_retries,
-                allow_post_retry=cfg.application.allow_post_retry,
-                has_idempotency_key=bool(cfg.application.idempotency_key_header),
-                existing_results=existing_results,
-                initial_attempt_offsets=attempt_offsets,
-            )
-        finally:
-            target.close()
-
-        grade_results(results, cases_by_id)
-        store.write_results_atomic(manifest.run_id, results)
-
-        metrics = aggregate_metrics(
-            results,
-            run_plan.total_requests,
-            pricing=cfg.pricing,
-            model_context_limit=run_plan.model_context_limit,
+        res = service.run_project(
+            config,
+            profile=profile,
+            baseline=baseline,
+            resume_failed=resume_failed,
+            run_id=run_id,
+            on_run_started=_on_start,
         )
-        baseline_path = baseline or (
-            base_dir / cfg.comparison.baseline_path if cfg.comparison.baseline_path else None
-        )
-        comparison = None
-        baseline_expected = baseline_path is not None
-        if baseline_path is not None and baseline_path.exists():
-            base_art = load_baseline(baseline_path)
-            comparison = calculate_deltas(
-                base_art,
-                manifest,
-                metrics,
-                results,
-                expected_changes=cfg.comparison.expected_changes,
-            )
-
-        verdict = evaluate_policy(
-            metrics, comparison, cfg.gate, baseline_expected=baseline_expected
-        )
-        final_status = RunStatus.FAILED if verdict.exit_code == 3 else RunStatus.COMPLETED
-        store.finalize_run(
-            manifest, final_status, metrics=metrics, comparison=comparison, verdict=verdict
-        )
-
-        if cfg.report.json_report:
-            write_json_report(
-                rdir / "summary.json", manifest, metrics, verdict, results, comparison
-            )
-        if cfg.report.html:
-            write_html_report(
-                rdir / "report.html",
-                manifest,
-                run_plan,
-                metrics,
-                verdict,
-                results,
-                comparison,
-                warnings=warnings,
-            )
-        if cfg.report.junit:
-            write_junit_report(rdir / "junit.xml", manifest, results, verdict)
-
-        typer.echo(format_verdict_summary(verdict))
-        typer.echo(f"Artifacts: {rdir}")
-        raise typer.Exit(code=verdict.exit_code)
+        typer.echo(format_verdict_summary(res.verdict))
+        typer.echo(f"Artifacts: {res.run_dir}")
+        raise typer.Exit(code=res.verdict.exit_code)
     except typer.Exit:
         raise
     except ContextProofError as exc:
@@ -484,24 +241,9 @@ def baseline_save(
 ) -> None:
     """Pin a completed run as a versioned JSON baseline."""
     try:
-        cfg = load_config(config)
-        base_dir = config.resolve().parent
-        store = RunStore(base_dir / cfg.report.output_dir)
-        target_ref: str | Path = run_id if run_id else (store.output_dir / "latest.json")
-        manifest, plan_obj, results = store.load_run(target_ref)
-        metrics = aggregate_metrics(
-            results,
-            plan_obj.total_requests,
-            pricing=cfg.pricing,
-            model_context_limit=plan_obj.model_context_limit,
+        out_path = service.save_baseline_from_run(
+            config, name=name, run_id=run_id, output=output
         )
-        if output is not None:
-            out_path = output
-        elif cfg.comparison.baseline_path:
-            out_path = (base_dir / cfg.comparison.baseline_path).parent / f"{name}.json"
-        else:
-            out_path = base_dir / "baselines" / f"{name}.json"
-        save_baseline(out_path, manifest, metrics, results)
         typer.echo(f"Saved baseline to {out_path}")
     except ContextProofError as exc:
         typer.echo(f"Baseline save error: {exc}", err=True)
@@ -516,25 +258,7 @@ def compare(
 ) -> None:
     """Compare a candidate run against a pinned baseline and evaluate the release gate."""
     try:
-        cfg = load_config(config)
-        base_dir = config.resolve().parent
-        store = RunStore(base_dir / cfg.report.output_dir)
-        base_art = load_baseline(baseline)
-        cand_manifest, cand_plan, cand_results = store.load_run(candidate)
-        cand_metrics = aggregate_metrics(
-            cand_results,
-            cand_plan.total_requests,
-            pricing=cfg.pricing,
-            model_context_limit=cand_plan.model_context_limit,
-        )
-        comp = calculate_deltas(
-            base_art,
-            cand_manifest,
-            cand_metrics,
-            cand_results,
-            expected_changes=cfg.comparison.expected_changes,
-        )
-        verdict = evaluate_policy(cand_metrics, comp, cfg.gate, baseline_expected=True)
+        comp, verdict = service.compare_run_to_baseline(config, baseline, candidate)
         typer.echo(format_verdict_summary(verdict))
         typer.echo(
             f"Paired: {comp.paired_count}, Accuracy delta: {comp.accuracy_delta}, "
@@ -557,115 +281,11 @@ def positional_compare(
 ) -> None:
     """Run paired evaluation across two positional profiles (e.g. native RoPE vs. YaRN)."""
     try:
-        cfg, warnings, corpus, cases = _load_and_prepare(config, strict_env=True)
-        prof_a, prof_b = load_positional_profiles(cfg, profile_a, profile_b)
-        pair_warnings = validate_profile_pair(prof_a, prof_b)
+        pos_summary, verdict, _, pair_warnings = service.positional_compare_project(
+            config, profile=profile, profile_a=profile_a, profile_b=profile_b
+        )
         for w in pair_warnings:
             typer.echo(f"Warning: {w}")
-
-        tok = load_tokenizer(
-            prof_a.tokenizer or cfg.model.tokenizer,
-            revision=prof_a.tokenizer_revision or cfg.model.tokenizer_revision,
-        )
-        run_plan = build_run_plan(
-            cfg,
-            cases,
-            corpus,
-            tok.tokenizer_identity(),
-            profile_override=profile,
-            positional_profile_names=[prof_a.name, prof_b.name],
-            tokenizer=tok,
-        )
-        typer.echo(
-            f"Positional compare '{prof_a.name}' vs '{prof_b.name}': "
-            f"{run_plan.total_requests} planned requests"
-        )
-
-        base_dir = config.resolve().parent
-        store = RunStore(base_dir / cfg.report.output_dir)
-        run_id = f"pos-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
-        manifest = RunManifest(
-            run_id=run_id,
-            schema_version=SCHEMA_VERSION,
-            grader_version=GRADER_VERSION,
-            created_at=datetime.now(UTC).isoformat(),
-            status=RunStatus.RUNNING,
-            config_hash=hash_config(cfg),
-            suite_hash=hash_suite(cases),
-            corpus_hash=hash_sources(corpus),
-            model_id=f"{prof_a.model} vs {prof_b.model}",
-            tokenizer=tok.tokenizer_identity(),
-            context_limit=min(prof_a.context_limit, prof_b.context_limit),
-            endpoint_identity=f"{prof_a.base_url} | {prof_b.base_url}",
-            positional_profile_name=f"{prof_a.name}_vs_{prof_b.name}",
-            positional_provenance=ProvenanceLevel.DECLARED,
-            positional_metadata={
-                prof_a.name: prof_a.model_dump(),
-                prof_b.name: prof_b.model_dump(),
-            },
-            target_mode="positional_compare",
-        )
-        rdir = store.create_run(manifest, run_plan)
-        cases_by_id = {c.case_id: c for c in cases}
-
-        all_results: list[VariantResult] = []
-        for prof in (prof_a, prof_b):
-            sub_plan = run_plan.model_copy(
-                update={"variants": [v for v in run_plan.variants if v.positional_profile_name == prof.name]}
-            )
-            m_cfg = ModelConfig(
-                base_url=prof.base_url,
-                model=prof.model,
-                model_revision=prof.model_revision,
-                api_key_env=prof.api_key_env,
-                tokenizer=prof.tokenizer or cfg.model.tokenizer,
-                context_limit=prof.context_limit,
-                generation=cfg.model.generation,
-            )
-            target = OpenAICompatibleTarget(m_cfg)
-            try:
-                part = execute_plan(
-                    plan=sub_plan,
-                    manifest=manifest,
-                    cases_by_id=cases_by_id,
-                    corpus=corpus,
-                    tokenizer=tok,
-                    target=target,
-                    store=store,
-                    seed=cfg.experiment.seed,
-                    max_tokens=cfg.model.generation.max_tokens,
-                    temperature=cfg.model.generation.temperature,
-                    top_p=cfg.model.generation.top_p,
-                    redact_raw_responses=cfg.report.redact_raw_responses,
-                    token_safety_margin=cfg.model.token_safety_margin,
-                    max_retries=cfg.model.max_retries,
-                )
-                all_results.extend(part)
-            finally:
-                target.close()
-
-        grade_results(all_results, cases_by_id)
-        pos_summary = compare_positional_profiles(all_results, prof_a.name, prof_b.name)
-        (rdir / "positional_comparison.json").write_text(
-            json.dumps(pos_summary, indent=2), encoding="utf-8"
-        )
-        metrics = aggregate_metrics(
-            all_results,
-            run_plan.total_requests,
-            pricing=cfg.pricing,
-            model_context_limit=run_plan.model_context_limit,
-        )
-        verdict = evaluate_policy(metrics, None, cfg.gate, baseline_expected=False)
-        store.finalize_run(manifest, RunStatus.COMPLETED, metrics=metrics, verdict=verdict)
-        write_html_report(
-            rdir / "report.html",
-            manifest,
-            run_plan,
-            metrics,
-            verdict,
-            all_results,
-            warnings=warnings + pair_warnings,
-        )
         typer.echo(json.dumps(pos_summary, indent=2))
         raise typer.Exit(code=verdict.exit_code)
     except typer.Exit:
@@ -684,33 +304,8 @@ def report(
 ) -> None:
     """Render html, json, or junit report from canonical run records."""
     try:
-        cfg = load_config(config)
-        base_dir = config.resolve().parent
-        store = RunStore(base_dir / cfg.report.output_dir)
-        manifest, plan_obj, results = store.load_run(run_ref)
-        metrics = aggregate_metrics(
-            results,
-            plan_obj.total_requests,
-            pricing=cfg.pricing,
-            model_context_limit=plan_obj.model_context_limit,
-        )
-        verdict = evaluate_policy(metrics, None, cfg.gate, baseline_expected=False)
-        rdir = store.run_dir(manifest.run_id)
-
-        fmt_l = fmt.casefold()
-        if fmt_l == "html":
-            out = output or (rdir / "report.html")
-            write_html_report(out, manifest, plan_obj, metrics, verdict, results)
-        elif fmt_l == "json":
-            out = output or (rdir / "summary.json")
-            write_json_report(out, manifest, metrics, verdict, results)
-        elif fmt_l == "junit":
-            out = output or (rdir / "junit.xml")
-            write_junit_report(out, manifest, results, verdict)
-        else:
-            typer.echo(f"Unsupported report format: {fmt}", err=True)
-            raise typer.Exit(code=3)
-        typer.echo(f"Wrote {fmt_l} report: {out}")
+        out = service.regenerate_report(config, run_ref, fmt=fmt, output=output)
+        typer.echo(f"Wrote {fmt.casefold()} report: {out}")
     except typer.Exit:
         raise
     except ContextProofError as exc:
