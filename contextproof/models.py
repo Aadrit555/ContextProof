@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -27,8 +27,28 @@ class VerdictStatus(StrEnum):
 class RunStatus(StrEnum):
     PLANNED = "planned"
     RUNNING = "running"
+    STOPPING = "stopping"
     COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
     FAILED = "failed"
+
+
+class ExecutionMode(StrEnum):
+    CONTEXT_STRESS = "context_stress"
+    APPLICATION_EVAL = "application_eval"
+    AGENT_EVAL = "agent_eval"
+
+
+class IsolationTier(StrEnum):
+    CONTAINER_ISOLATED = "container_isolated"
+    WORKSPACE_RESTRICTED = "workspace_restricted"
+    UNSAFE_UNISOLATED = "unsafe_unisolated"
+
+
+class CaseStatus(StrEnum):
+    APPROVED = "approved"
+    DRAFT = "draft"
 
 
 class TaskFamily(StrEnum):
@@ -104,6 +124,51 @@ class RevisionRule(BaseModel):
     date_field: str = "effective_date"
 
 
+class AgentTaskSpec(BaseModel):
+    """Structured task and safety contract for agent evaluation suites."""
+
+    turns: list[str] = Field(default_factory=list)
+    expected_tools: list[str] = Field(default_factory=list)
+    forbidden_tools: list[str] = Field(default_factory=list)
+    tool_argument_schemas: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    max_turns: int = 12
+    max_wall_seconds: float = 120.0
+    isolation_tier: IsolationTier = IsolationTier.WORKSPACE_RESTRICTED
+    session_group: str | None = None
+    workspace_fixtures: dict[str, str] = Field(default_factory=dict)
+    expected_files: dict[str, str] = Field(default_factory=dict)
+    allow_approval_prompt: bool = False
+
+
+class ToolCallRecord(BaseModel):
+    """Normalized observable tool invocation extracted from session transcript or SSE."""
+
+    tool_name: str
+    arguments: dict[str, Any] | str | None = None
+    output: str | None = None
+    output_truncated: bool = False
+    duration_ms: float | None = None
+    is_error: bool = False
+    call_id: str | None = None
+    seq: int = 0
+
+
+class AgentTraceSummary(BaseModel):
+    """Authoritative post-run observable trace collected from an agent runtime."""
+
+    remote_run_id: str | None = None
+    session_id: str | None = None
+    terminal_status: str = "completed"
+    turn_count: int = 0
+    tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    subagent_count: int = 0
+    approvals_requested: int = 0
+    approvals_denied: int = 0
+    trace_completeness: Literal["full", "partial", "unavailable"] = "unavailable"
+    truncation_detected: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
 class TestCase(BaseModel):
     __test__ = False
     case_id: str
@@ -111,6 +176,10 @@ class TestCase(BaseModel):
     question: str
     answerable: bool
     answer_contract: AnswerContract
+    strict_numeric: bool = False
+    status: CaseStatus = CaseStatus.APPROVED
+    draft_metadata: dict[str, Any] | None = None
+    agent_spec: AgentTaskSpec | None = None
     required_evidence_ids: list[str] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
     revision_rule: RevisionRule | None = None
@@ -183,6 +252,8 @@ class PlannedVariant(BaseModel):
     filler_profile: FillerProfile
     is_no_evidence_control: bool = False
     positional_profile_name: str | None = None
+    trial_index: int = 1
+    execution_mode: ExecutionMode = ExecutionMode.CONTEXT_STRESS
 
 
 class RunPlan(BaseModel):
@@ -278,6 +349,14 @@ class VariantResult(BaseModel):
     filler_profile: FillerProfile
     is_no_evidence_control: bool = False
     positional_profile_name: str | None = None
+    trial_index: int = 1
+    execution_mode: ExecutionMode = ExecutionMode.CONTEXT_STRESS
+    served_provider: str | None = None
+    served_model: str | None = None
+    route_source: str | None = None
+    agent_trace: AgentTraceSummary | None = None
+    tool_policy_passed: bool | None = None
+    tool_policy_reasons: list[str] = Field(default_factory=list)
     execution_error: str | None = None
     raw_answer: str | None = None
     returned_evidence_ids: list[str] | None = None
@@ -327,6 +406,9 @@ class AggregatedMetrics(BaseModel):
     total_server_input_tokens: int | None = None
     total_server_output_tokens: int | None = None
     estimated_cost_usd: float | None = None
+    pass_at_k_rate: RatioMetric | None = None
+    flake_rate: RatioMetric | None = None
+    tool_policy_pass_rate: RatioMetric | None = None
     by_task_family: dict[str, dict[str, Any]] = Field(default_factory=dict)
     by_position: dict[str, dict[str, Any]] = Field(default_factory=dict)
     by_length_ratio: dict[str, dict[str, Any]] = Field(default_factory=dict)
@@ -389,3 +471,9 @@ class RunManifest(BaseModel):
     positional_metadata: dict[str, Any] = Field(default_factory=dict)
     generation_params: dict[str, Any] = Field(default_factory=dict)
     target_mode: str = "reader"
+    execution_mode: ExecutionMode = ExecutionMode.CONTEXT_STRESS
+    isolation_tier: IsolationTier | None = None
+    prompt_template_hash: str | None = None
+    served_provider: str | None = None
+    served_model: str | None = None
+    route_source: str | None = None
