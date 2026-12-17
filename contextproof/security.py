@@ -156,7 +156,7 @@ class ValidatingHTTPTransport(httpx.HTTPTransport):
             formatted_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
             netloc = request.url.netloc.decode("ascii")
             headers = request.headers.copy()
-            if "host" not in {k.lower() for k in headers.keys()}:
+            if "host" not in {k.lower() for k in headers}:
                 headers["Host"] = netloc
             extensions = dict(request.extensions)
             if request.url.scheme == "https" and "sni_hostname" not in extensions:

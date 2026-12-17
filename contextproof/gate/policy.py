@@ -84,12 +84,15 @@ def evaluate_policy(
     block_reasons: list[str] = []
 
     acc = metrics.answer_accuracy.value
-    if policy.min_answer_accuracy is not None and acc is not None:
-        if acc < policy.min_answer_accuracy:
-            block_codes.append("MIN_ACCURACY_VIOLATED")
-            block_reasons.append(
-                f"Answer accuracy {acc:.4f} < floor {policy.min_answer_accuracy:.4f}."
-            )
+    if (
+        policy.min_answer_accuracy is not None
+        and acc is not None
+        and acc < policy.min_answer_accuracy
+    ):
+        block_codes.append("MIN_ACCURACY_VIOLATED")
+        block_reasons.append(
+            f"Answer accuracy {acc:.4f} < floor {policy.min_answer_accuracy:.4f}."
+        )
 
     if policy.max_unsupported_answer_rate is not None:
         unsup = metrics.unsupported_answer_rate.value
@@ -101,12 +104,11 @@ def evaluate_policy(
 
     for family, floor in policy.per_family_min_accuracy.items():
         fam_stats = metrics.by_task_family.get(family)
-        if fam_stats and fam_stats.get("accuracy") is not None:
-            if float(fam_stats["accuracy"]) < floor:
-                block_codes.append(f"FAMILY_FLOOR_VIOLATED:{family}")
-                block_reasons.append(
-                    f"Family '{family}' accuracy {fam_stats['accuracy']:.4f} < {floor:.4f}."
-                )
+        if fam_stats and fam_stats.get("accuracy") is not None and float(fam_stats["accuracy"]) < floor:
+            block_codes.append(f"FAMILY_FLOOR_VIOLATED:{family}")
+            block_reasons.append(
+                f"Family '{family}' accuracy {fam_stats['accuracy']:.4f} < {floor:.4f}."
+            )
 
     if comparison is not None and comparison.compatible:
         if comparison.accuracy_delta is not None:

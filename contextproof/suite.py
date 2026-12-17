@@ -88,9 +88,12 @@ def validate_case(
                 f"{case.case_id}: required_evidence_id '{eid}' not defined in referenced sources"
             )
 
-    if case.answer_contract.type == AnswerContractType.ENUM and not case.answer_contract.allowed_values:
-        if case.answer_contract.value is None:
-            errors.append(f"{case.case_id}: enum contract requires value or allowed_values")
+    if (
+        case.answer_contract.type == AnswerContractType.ENUM
+        and not case.answer_contract.allowed_values
+        and case.answer_contract.value is None
+    ):
+        errors.append(f"{case.case_id}: enum contract requires value or allowed_values")
 
     if case.answer_contract.type == AnswerContractType.JSON_SCHEMA and not case.answer_contract.json_schema:
         errors.append(f"{case.case_id}: json_schema contract requires json_schema definition")
