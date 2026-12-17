@@ -1,4 +1,5 @@
 import { DownloadSection } from "./components/DownloadSection";
+import { EvaluationScaleSection } from "./components/EvaluationScaleSection";
 import { FilmGrain } from "./components/FilmGrain";
 import { FooterSection } from "./components/FooterSection";
 import { HeroSection } from "./components/HeroSection";
@@ -16,6 +17,7 @@ export function App() {
       <main>
         <HeroSection />
         <WhatIsSection />
+        <EvaluationScaleSection />
         <DownloadSection />
         <QuickStartSection />
       </main>
