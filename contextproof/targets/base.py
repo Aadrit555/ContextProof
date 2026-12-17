@@ -18,6 +18,9 @@ class TargetRequest:
     max_tokens: int = 256
     temperature: float = 0.0
     top_p: float = 1.0
+    trial_index: int = 1
+    run_id: str | None = None
+    agent_spec: Any = None
 
 
 @dataclass
