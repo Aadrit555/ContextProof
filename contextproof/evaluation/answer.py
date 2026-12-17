@@ -7,6 +7,9 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from jsonschema import ValidationError as JsonSchemaValidationError
+from jsonschema import validate as jsonschema_validate
+
 from contextproof.evaluation.normalize import normalize_answer, normalize_text, parse_iso_date
 from contextproof.models import (
     AnswerContract,
@@ -31,18 +34,26 @@ def _extract_candidate_text(raw_answer: str) -> str:
     return raw_answer.strip()
 
 
-def _parse_number(raw: Any) -> Decimal | None:
+def _parse_number(raw: Any, *, strict: bool = False) -> Decimal | None:
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return Decimal(str(raw))
     if not isinstance(raw, str):
         return None
-    m = _NUMBER_RE.search(raw.strip())
-    if not m:
+    cleaned = raw.strip()
+    matches = _NUMBER_RE.findall(cleaned)
+    if not matches:
         return None
-    try:
-        return Decimal(m.group(0).replace(",", ""))
-    except InvalidOperation:
+    parsed_vals: list[Decimal] = []
+    for tok in matches:
+        try:
+            parsed_vals.append(Decimal(tok.replace(",", "")))
+        except InvalidOperation:
+            continue
+    if not parsed_vals:
         return None
+    if strict and len(set(parsed_vals)) > 1:
+        return None
+    return parsed_vals[0]
 
 
 def _parse_list_items(raw: Any) -> list[str]:
@@ -99,16 +110,22 @@ def grade_format(raw_answer: str | None, contract: AnswerContract) -> FormatGrad
             return FormatGrade(passed=False, reason="invalid_json")
         if not isinstance(parsed, dict):
             return FormatGrade(passed=False, reason="expected_json_object")
-        req = (contract.json_schema or {}).get("required", [])
-        missing = [k for k in req if k not in parsed]
-        if missing:
-            return FormatGrade(passed=False, reason=f"missing_json_keys:{','.join(missing)}")
+        if contract.json_schema:
+            try:
+                jsonschema_validate(instance=parsed, schema=contract.json_schema)
+            except JsonSchemaValidationError as exc:
+                return FormatGrade(passed=False, reason=f"json_schema_invalid:{exc.message}")
         return FormatGrade(passed=True, reason="valid_json_schema")
 
     return FormatGrade(passed=True, reason="valid_text")
 
 
-def grade_answer(raw_answer: str | None, contract: AnswerContract) -> AnswerGrade:
+def grade_answer(
+    raw_answer: str | None,
+    contract: AnswerContract,
+    *,
+    strict_numeric: bool = False,
+) -> AnswerGrade:
     """Deterministically grade actual answer against AnswerContract."""
     if raw_answer is None or not raw_answer.strip():
         return AnswerGrade(
@@ -139,7 +156,7 @@ def grade_answer(raw_answer: str | None, contract: AnswerContract) -> AnswerGrad
         )
 
     if ctype == AnswerContractType.INTEGER:
-        actual_num = _parse_number(candidate)
+        actual_num = _parse_number(candidate, strict=strict_numeric)
         expected_num = _parse_number(contract.value)
         if actual_num is None or expected_num is None:
             return AnswerGrade(
@@ -159,7 +176,7 @@ def grade_answer(raw_answer: str | None, contract: AnswerContract) -> AnswerGrad
         )
 
     if ctype == AnswerContractType.DECIMAL:
-        actual_num = _parse_number(candidate)
+        actual_num = _parse_number(candidate, strict=strict_numeric)
         expected_num = _parse_number(contract.value)
         if actual_num is None or expected_num is None:
             return AnswerGrade(
