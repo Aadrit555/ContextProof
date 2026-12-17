@@ -155,13 +155,13 @@ function buildDocsHtml(origin) {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ContextProof API &amp; CORS Docs</title>
 <style>
-  body { background:#0c0c0c; color:#f5f5f5; font-family:ui-sans-serif,system-ui,sans-serif; max-width:960px; margin:0 auto; padding:40px 20px; line-height:1.6; }
-  h1,h2 { color:#fff; } h1 span { color:#ff0000; }
-  code, pre { background:#141414; border:1px solid #262626; border-radius:8px; padding:2px 6px; font-size:13px; }
+  body { background:#ff0000; color:#ffffff; font-family:ui-sans-serif,system-ui,sans-serif; max-width:960px; margin:0 auto; padding:40px 20px; line-height:1.6; }
+  h1,h2 { color:#fff; } h1 span { color:#000; background:#fff; padding:0 8px; border-radius:6px; }
+  code, pre { background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:2px 6px; font-size:13px; color:#fff; }
   pre { padding:14px; overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; margin:16px 0; background:#141414; border-radius:10px; overflow:hidden; }
-  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid #262626; font-size:13px; }
-  a { color:#ff4d4d; text-decoration:none; } a:hover { text-decoration:underline; }
+  table { width:100%; border-collapse:collapse; margin:16px 0; background:rgba(0,0,0,0.2); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid rgba(255,255,255,0.2); font-size:13px; }
+  a { color:#fff; font-weight:600; text-decoration:underline; }
 </style>
 </head>
 <body>
