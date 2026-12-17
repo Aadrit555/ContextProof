@@ -14,7 +14,7 @@ export function Navbar() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="sticky top-0 z-50 backdrop-blur-md bg-[#0C0C0C]/80 border-b border-white/8"
+      className="sticky top-0 z-50 backdrop-blur-md bg-[#FF0000]/90 border-b border-white/20"
     >
       <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 h-16 flex items-center justify-between gap-6">
         <a
@@ -32,13 +32,13 @@ export function Navbar() {
           >
             <path
               d="M28 8H12C9.79086 8 8 9.79086 8 12V68C8 70.2091 9.79086 72 12 72H28"
-              stroke="#FF0000"
+              stroke="white"
               strokeWidth="7"
               strokeLinecap="square"
             />
             <path
               d="M52 8H68C70.2091 8 72 9.79086 72 12V68C72 70.2091 70.2091 72 68 72H52"
-              stroke="#FF0000"
+              stroke="white"
               strokeWidth="7"
               strokeLinecap="square"
             />
@@ -46,11 +46,11 @@ export function Navbar() {
               fillRule="evenodd"
               clipRule="evenodd"
               d="M40 20L54 40L40 60L26 40L40 20Z"
-              fill="white"
+              fill="black"
             />
           </svg>
           <span className="font-serif italic tracking-[-0.02em] leading-none text-[19px] md:text-[21px] text-white">
-            context<span className="text-[#FF0000]">.</span>proof
+            context<span className="text-black font-semibold">.</span>proof
           </span>
         </a>
 
@@ -62,14 +62,14 @@ export function Navbar() {
             <a
               key={link.href}
               href={link.href}
-              className="hidden sm:inline text-white/65 hover:text-white transition-colors"
+              className="hidden sm:inline text-white/85 hover:text-white transition-colors"
             >
               {link.label}
             </a>
           ))}
           <a
             href="#download"
-            className="text-white/75 hover:text-white transition-colors sm:hidden"
+            className="text-white/90 hover:text-white transition-colors sm:hidden"
           >
             Download
           </a>
@@ -77,7 +77,7 @@ export function Navbar() {
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center bg-[#FF0000] hover:bg-[#ff2626] text-white text-[13px] font-medium px-4 py-1.5 rounded-full transition-colors"
+            className="inline-flex items-center bg-white hover:bg-white/90 text-[#FF0000] text-[13px] font-semibold px-4 py-1.5 rounded-full transition-colors"
           >
             GitHub ↗
           </a>
