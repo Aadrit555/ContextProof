@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import ipaddress
 import json
-import socket
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -14,6 +13,7 @@ import httpx
 
 from contextproof.config import ApplicationConfig
 from contextproof.errors import SecurityError, TargetError
+from contextproof.security import ValidatingHTTPTransport, validate_url
 from contextproof.targets.base import BaseTarget, TargetRequest, TargetResponse
 from contextproof.targets.openai_compatible import TransportError, classify_httpx_exception
 
@@ -41,79 +41,34 @@ def resolve_json_pointer(payload: Any, pointer: str | None) -> Any:
     return cur
 
 
-def _is_prohibited_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Return True if IP is private, loopback, link-local, reserved, unspecified, or multicast."""
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        if _is_prohibited_ip(ip.ipv4_mapped):
-            return True
-    return (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_reserved
-        or ip.is_unspecified
-        or ip.is_multicast
-    )
-
-
 def _validate_target_url(
     url: str,
     config: ApplicationConfig,
     *,
     resolve_dns: bool = True,
 ) -> None:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"}:
-        raise SecurityError(f"Unsupported application URL scheme: {parsed.scheme}")
-    host = parsed.hostname
-    if not host:
-        raise SecurityError("Application URL missing hostname")
+    validate_url(
+        url,
+        allowed_hosts=config.allowed_hosts,
+        allow_private_networks=config.allow_private_networks,
+        allow_loopback=False,
+        resolve_dns=resolve_dns,
+    )
 
-    if config.allowed_hosts and host not in config.allowed_hosts:
-        raise SecurityError(
-            f"Application host '{host}' is not in configured allowed_hosts"
-        )
 
-    if not config.allow_private_networks:
-        low_host = host.casefold().rstrip(".")
-        if low_host in {"localhost", "localhost.localdomain", "metadata.google.internal"} or low_host.endswith(
-            ".localhost"
-        ):
-            raise SecurityError(
-                f"Blocked local/metadata hostname '{host}'. "
-                "Set allow_private_networks: true for local testing."
-            )
-        try:
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            ip = None
-
-        if ip is not None:
-            if _is_prohibited_ip(ip):
-                raise SecurityError(
-                    f"Blocked private/metadata IP target '{host}'. "
-                    "Set allow_private_networks: true for local testing."
-                )
-        elif resolve_dns:
-            port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            try:
-                addrinfos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-            except socket.gaierror as exc:
-                raise TargetError(f"Failed to resolve application host '{host}': {exc}") from exc
-            for info in addrinfos:
-                sockaddr = info[4]
-                if not sockaddr:
-                    continue
-                resolved_ip_str = str(sockaddr[0]).split("%", 1)[0]
-                try:
-                    resolved_ip = ipaddress.ip_address(resolved_ip_str)
-                except ValueError:
-                    continue
-                if _is_prohibited_ip(resolved_ip):
-                    raise SecurityError(
-                        f"Blocked application host '{host}' resolving to prohibited IP '{resolved_ip_str}'. "
-                        "Set allow_private_networks: true for local testing."
-                    )
+def _render_template_ast(node: Any, replacements: dict[str, str]) -> Any:
+    """Recursively substitute template placeholders across parsed JSON structures."""
+    if isinstance(node, str):
+        out = node
+        for key, val in replacements.items():
+            if key in out:
+                out = out.replace(key, val)
+        return out
+    if isinstance(node, list):
+        return [_render_template_ast(item, replacements) for item in node]
+    if isinstance(node, dict):
+        return {k: _render_template_ast(v, replacements) for k, v in node.items()}
+    return node
 
 
 class HttpApplicationTarget(BaseTarget):
@@ -137,16 +92,27 @@ class HttpApplicationTarget(BaseTarget):
                 raise TargetError(f"Application request_template not found: {tpl_path}")
             self._template = json.loads(tpl_path.read_text(encoding="utf-8"))
 
+        effective_transport = transport
+        if effective_transport is None:
+            effective_transport = ValidatingHTTPTransport(
+                allowed_hosts=config.allowed_hosts,
+                allow_private_networks=config.allow_private_networks,
+                allow_loopback=False,
+                verify=config.verify_tls,
+            )
+
         self._client = httpx.Client(
             timeout=config.timeout_seconds,
             verify=config.verify_tls,
             follow_redirects=False,
-            transport=transport,
+            transport=effective_transport,
         )
 
     def endpoint_identity(self) -> str:
         parsed = urlparse(self.config.url)
-        return f"http-app:{parsed.scheme}://{parsed.netloc}{parsed.path}"
+        host = parsed.hostname or ""
+        port_part = f":{parsed.port}" if parsed.port else ""
+        return f"http-app:{parsed.scheme}://{host}{port_part}{parsed.path}"
 
     def _build_body(self, request: TargetRequest) -> dict[str, Any]:
         if self._template is None:
@@ -161,13 +127,19 @@ class HttpApplicationTarget(BaseTarget):
             "{{case_id}}": request.case_id,
             "{{variant_key}}": request.variant_key,
         }
-        serialized = json.dumps(self._template)
-        for key, val in replacements.items():
-            serialized = serialized.replace(key, json.dumps(val)[1:-1])
-        return dict(json.loads(serialized))
+        rendered = _render_template_ast(self._template, replacements)
+        if not isinstance(rendered, dict):
+            raise TargetError("Application request_template root must render to a JSON object")
+        return rendered
 
     def complete(self, request: TargetRequest) -> TargetResponse:
         headers = {"Content-Type": "application/json"}
+        for hk, hv in (self.config.headers or {}).items():
+            headers[hk] = hv
+        if self.config.auth_bearer_env:
+            token = os.environ.get(self.config.auth_bearer_env, "")
+            if token:
+                headers.setdefault("Authorization", f"Bearer {token}")
         if self.config.idempotency_key_header:
             headers[self.config.idempotency_key_header] = request.variant_key
 
