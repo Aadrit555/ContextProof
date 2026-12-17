@@ -9,7 +9,7 @@ import { WhatIsSection } from "./components/WhatIsSection";
 
 export function App() {
   return (
-    <div className="relative min-h-screen w-full bg-[#0C0C0C] text-[#F5F5F5] font-sans">
+    <div className="relative min-h-screen w-full bg-[#FF0000] text-white font-sans">
       <FilmGrain />
       <ScrollProgressRail />
       <Navbar />
