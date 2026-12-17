@@ -4,6 +4,7 @@ import heroPainting from "../assets/hero-painting.webp";
 import {
   GITHUB_URL,
   HERO_SPLITFLAP_WORDS,
+  LAST_UPDATED,
   SDIST_DOWNLOAD_PATH,
   SDIST_FILENAME,
   SOURCE_ZIP_DOWNLOAD_PATH,
@@ -216,8 +217,10 @@ export function HeroSection() {
                 alt="Classical figures gathered around a laptop and mobile screens"
                 className="relative w-full h-auto max-h-[34vh] sm:max-h-[42vh] lg:max-h-[460px] object-contain mx-auto block select-none drop-shadow-[0_28px_46px_rgba(0,0,0,0.45)]"
               />
-              <div className="mt-2 flex items-center gap-3 text-[11px] font-mono tracking-[0.2em] uppercase text-white/85">
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-[11px] font-mono tracking-[0.2em] uppercase text-white/85">
                 <span>ContextProof · v0.2.0</span>
+                <span aria-hidden="true">·</span>
+                <span>Updated {LAST_UPDATED}</span>
                 <span aria-hidden="true">·</span>
                 <span>PASS (0) · BLOCK (1) · INCONCLUSIVE (2) · ERROR (3)</span>
               </div>
