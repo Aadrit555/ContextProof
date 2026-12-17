@@ -12,6 +12,7 @@ from contextproof.context.builder import DEFAULT_QUERY_TEMPLATE, DEFAULT_SYSTEM_
 from contextproof.corpus import hash_sources
 from contextproof.errors import ConfigError
 from contextproof.models import (
+    ExecutionMode,
     FillerProfile,
     PlannedVariant,
     RunPlan,
@@ -57,6 +58,15 @@ def _select_cases(cases: list[TestCase], max_cases: int | None) -> list[TestCase
     return [cases[idx] for idx in chosen_indices]
 
 
+def resolve_execution_mode(config: ContextProofConfig) -> ExecutionMode:
+    """Resolve the explicit evaluation execution mode from config."""
+    if config.hermes.enabled:
+        return ExecutionMode.AGENT_EVAL
+    if config.application.enabled and not config.application.accepts_injected_context:
+        return ExecutionMode.APPLICATION_EVAL
+    return ExecutionMode.CONTEXT_STRESS
+
+
 def build_run_plan(
     config: ContextProofConfig,
     cases: list[TestCase],
@@ -72,6 +82,9 @@ def build_run_plan(
     defaults = PROFILE_DEFAULTS.get(profile_name)
     if defaults is None and profile_name != config.experiment.profile:
         raise ConfigError(f"Unknown profile: {profile_name}")
+
+    exec_mode = resolve_execution_mode(config)
+    trials = config.experiment.trials_per_variant
 
     if profile_override and defaults:
         max_cases = defaults["max_cases"]  # type: ignore[assignment]
@@ -126,6 +139,39 @@ def build_run_plan(
     for p_name in profiles_to_run:
         for case in selected_cases:
             gold_hash = hash_gold_contract(case)
+            if exec_mode == ExecutionMode.AGENT_EVAL or case.agent_spec is not None:
+                raw_p = overhead_by_case.get(case.case_id, 0)
+                marg_t = math.ceil(raw_p * safety_margin)
+                eff_p = raw_p + marg_t
+                rem_c = context_limit - output_reserve - eff_p
+                for t_idx in range(1, trials + 1):
+                    vkey = f"{case.case_id}::agent"
+                    if p_name:
+                        vkey = f"{p_name}::{vkey}"
+                    if trials > 1:
+                        vkey = f"{vkey}::trial={t_idx}"
+                    variants.append(
+                        PlannedVariant(
+                            variant_key=vkey,
+                            case_id=case.case_id,
+                            task_family=case.task_family,
+                            gold_contract_hash=gold_hash,
+                            target_tokens=0,
+                            estimated_prompt_tokens=raw_p,
+                            safety_margin_tokens=marg_t,
+                            effective_input_tokens=eff_p,
+                            remaining_capacity_tokens=rem_c,
+                            length_ratio=0.0,
+                            position=0.0,
+                            filler_profile=FillerProfile.NEUTRAL,
+                            is_no_evidence_control=False,
+                            positional_profile_name=p_name,
+                            trial_index=t_idx,
+                            execution_mode=ExecutionMode.AGENT_EVAL,
+                        )
+                    )
+                continue
+
             for length_ratio in lengths:
                 target_tokens = max(
                     256,
@@ -134,30 +180,34 @@ def build_run_plan(
                 raw_p, marg_t, eff_p, rem_c = _variant_budget(case.case_id, target_tokens)
                 for position in positions:
                     for filler in fillers:
-                        vkey = (
+                        base_vkey = (
                             f"{case.case_id}::len={length_ratio:.2f}"
                             f"::pos={position:.2f}::fill={filler.value}"
                         )
                         if p_name:
-                            vkey = f"{p_name}::{vkey}"
-                        variants.append(
-                            PlannedVariant(
-                                variant_key=vkey,
-                                case_id=case.case_id,
-                                task_family=case.task_family,
-                                gold_contract_hash=gold_hash,
-                                target_tokens=target_tokens,
-                                estimated_prompt_tokens=raw_p,
-                                safety_margin_tokens=marg_t,
-                                effective_input_tokens=eff_p,
-                                remaining_capacity_tokens=rem_c,
-                                length_ratio=length_ratio,
-                                position=position,
-                                filler_profile=filler,
-                                is_no_evidence_control=False,
-                                positional_profile_name=p_name,
+                            base_vkey = f"{p_name}::{base_vkey}"
+                        for t_idx in range(1, trials + 1):
+                            vkey = f"{base_vkey}::trial={t_idx}" if trials > 1 else base_vkey
+                            variants.append(
+                                PlannedVariant(
+                                    variant_key=vkey,
+                                    case_id=case.case_id,
+                                    task_family=case.task_family,
+                                    gold_contract_hash=gold_hash,
+                                    target_tokens=target_tokens,
+                                    estimated_prompt_tokens=raw_p,
+                                    safety_margin_tokens=marg_t,
+                                    effective_input_tokens=eff_p,
+                                    remaining_capacity_tokens=rem_c,
+                                    length_ratio=length_ratio,
+                                    position=position,
+                                    filler_profile=filler,
+                                    is_no_evidence_control=False,
+                                    positional_profile_name=p_name,
+                                    trial_index=t_idx,
+                                    execution_mode=exec_mode,
+                                )
                             )
-                        )
             if case.include_no_evidence_control:
                 ctrl_tokens = max(256, int((context_limit - output_reserve) * lengths[0]))
                 raw_p, marg_t, eff_p, rem_c = _variant_budget(case.case_id, ctrl_tokens)
@@ -180,6 +230,8 @@ def build_run_plan(
                         filler_profile=FillerProfile.NEUTRAL,
                         is_no_evidence_control=True,
                         positional_profile_name=p_name,
+                        trial_index=1,
+                        execution_mode=exec_mode,
                     )
                 )
 
