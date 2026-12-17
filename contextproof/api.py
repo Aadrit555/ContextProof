@@ -6,6 +6,7 @@ import json
 import queue
 import secrets
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -78,12 +79,21 @@ class ControlPlaneState:
         self.run_to_job: dict[str, _ActiveRunJob] = {}
         self._lock = threading.RLock()
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cp-api-run")
+        self._discover_cache: tuple[float, list[Any]] | None = None
+        self._output_dir_cache: dict[str, tuple[int, Path]] = {}
 
     def resolve_output_dir(self, config_path: Path | None = None) -> Path:
         cfg_file = config_path or self.default_config
         if cfg_file and cfg_file.exists():
+            key = str(cfg_file.resolve())
+            mtime = cfg_file.stat().st_mtime_ns
+            cached = self._output_dir_cache.get(key)
+            if cached and cached[0] == mtime:
+                return cached[1]
             prep = service.load_and_prepare(cfg_file, strict_env=False)
-            return prep.base_dir / prep.config.report.output_dir
+            out_dir = prep.base_dir / prep.config.report.output_dir
+            self._output_dir_cache[key] = (mtime, out_dir)
+            return out_dir
         return Path.cwd() / "artifacts"
 
     def shutdown(self) -> None:
@@ -156,8 +166,16 @@ def create_app(
         }
 
     @api.get("/api/targets/discover")
-    def discover_targets() -> dict[str, Any]:
-        items = discover_local_targets()
+    def discover_targets(response: Response, refresh: bool = False) -> dict[str, Any]:
+        now = time.monotonic()
+        with state._lock:
+            cached = state._discover_cache
+            if not refresh and cached and (now - cached[0]) < 5.0:
+                items = cached[1]
+            else:
+                items = discover_local_targets()
+                state._discover_cache = (now, items)
+        response.headers["Cache-Control"] = "private, max-age=5"
         return {
             "targets": [
                 {
@@ -296,13 +314,15 @@ def create_app(
         }
 
     @api.get("/api/runs/{run_id}")
-    def get_run(run_id: str, config_path: str | None = None) -> dict[str, Any]:
+    def get_run(run_id: str, response: Response, config_path: str | None = None) -> dict[str, Any]:
         out_dir = state.resolve_output_dir(Path(config_path) if config_path else None)
         store = RunStore(out_dir)
         try:
             manifest, run_plan, results = store.load_run(run_id)
         except ContextProofError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if manifest.status.value in {"completed", "failed", "interrupted"}:
+            response.headers["Cache-Control"] = "private, max-age=30"
         rdir = store.run_dir(manifest.run_id)
         summary = {}
         for fname, key in (("metrics.json", "metrics"), ("verdict.json", "verdict"), ("comparison.json", "comparison")):
