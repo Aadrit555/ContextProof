@@ -19,23 +19,23 @@ export function ScrollProgressRail() {
       className="pointer-events-none fixed inset-y-0 inset-x-0 z-30 hidden xl:flex justify-between px-5"
     >
       {/* Left edge architectural guide + live scroll beam */}
-      <div className="relative h-full w-px bg-white/15">
+      <div className="relative h-full w-px bg-white/30">
         <motion.div
           style={{ scaleY, originY: 0 }}
           className="absolute top-0 left-0 w-px h-full bg-white"
         />
-        <span className="absolute top-24 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-[#FF0000]" />
-        <span className="absolute bottom-16 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-[#FF0000]" />
+        <span className="absolute top-24 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-white" />
+        <span className="absolute bottom-16 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-black" />
       </div>
 
       {/* Right edge architectural guide + live scroll beam */}
-      <div className="relative h-full w-px bg-white/15">
+      <div className="relative h-full w-px bg-white/30">
         <motion.div
           style={{ scaleY, originY: 0 }}
           className="absolute top-0 left-0 w-px h-full bg-white"
         />
-        <span className="absolute top-24 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-[#FF0000]" />
-        <span className="absolute bottom-16 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-[#FF0000]" />
+        <span className="absolute top-24 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-white" />
+        <span className="absolute bottom-16 -left-[3px] w-[7px] h-[7px] rounded-full border border-white bg-black" />
       </div>
     </div>
   );
