@@ -8,8 +8,57 @@
   --font-marck: "Marck Script", cursive;
 }
 
+:root {
+  --cp-bg: #FF0000;
+  --cp-fg: #FFFFFF;
+}
+
+:root[data-theme="noir"] {
+  --cp-bg: #0C0C0C;
+  --cp-fg: #F5F5F5;
+}
+
 html,
 body {
-  background-color: #FF0000;
-  color: #FFFFFF;
+  background-color: var(--cp-bg);
+  color: var(--cp-fg);
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+[data-theme="noir"] section,
+[data-theme="noir"] header,
+[data-theme="noir"] footer,
+[data-theme="noir"] .cp-theme-surface {
+  background-color: #0C0C0C !important;
+  color: #F5F5F5 !important;
+}
+
+@media print {
+  html,
+  body,
+  section,
+  header,
+  footer {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .no-print,
+  header nav,
+  button,
+  svg[aria-hidden="true"] {
+    display: none !important;
+  }
+
+  a {
+    color: #000000 !important;
+    text-decoration: underline !important;
+  }
+
+  pre,
+  code {
+    background: #F4F4F5 !important;
+    color: #000000 !important;
+    border: 1px solid #D4D4D8 !important;
+  }
 }
