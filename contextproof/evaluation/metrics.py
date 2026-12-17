@@ -36,7 +36,9 @@ def grade_results(
             res.raw_answer, case.answerable, case.answer_contract
         )
         if case.answerable:
-            res.answer_grade = grade_answer(res.raw_answer, case.answer_contract)
+            res.answer_grade = grade_answer(
+                res.raw_answer, case.answer_contract, strict_numeric=case.strict_numeric
+            )
         else:
             passed = res.abstention_grade.correct_abstention
             res.answer_grade = AnswerGrade(
@@ -122,6 +124,13 @@ def aggregate_metrics(
     fmt_passed = sum(1 for r in fmt_items if r.format_grade and r.format_grade.passed)
 
     ev_items = [r.evidence_grade for r in completed if r.evidence_grade and r.evidence_grade.available]
+    unavailable_ev_count = sum(
+        1
+        for r in completed
+        if r.evidence_grade is not None
+        and not r.evidence_grade.available
+        and (r.abstention_grade is None or not r.abstention_grade.applicable)
+    )
     ev_prec = (
         round(statistics.mean(e.precision for e in ev_items if e.precision is not None), 4)
         if ev_items
@@ -189,12 +198,37 @@ def aggregate_metrics(
     by_pos: dict[str, list[VariantResult]] = defaultdict(list)
     by_len: dict[str, list[VariantResult]] = defaultdict(list)
     by_fill: dict[str, list[VariantResult]] = defaultdict(list)
+    by_base_variant: dict[str, list[VariantResult]] = defaultdict(list)
 
     for r in primary:
         by_family[r.task_family.value].append(r)
         by_pos[f"{r.requested_position:.2f}"].append(r)
         by_len[f"{r.length_ratio:.2f}"].append(r)
         by_fill[r.filler_profile.value].append(r)
+        base_key = r.variant_key.split("::trial=", 1)[0]
+        by_base_variant[base_key].append(r)
+
+    pass_at_k: RatioMetric | None = None
+    flake_rate: RatioMetric | None = None
+    multi_groups = [grp for grp in by_base_variant.values() if len(grp) > 1]
+    if multi_groups:
+        pass_k_hits = sum(
+            1 for grp in multi_groups if any(g.answer_grade and g.answer_grade.passed for g in grp)
+        )
+        flaked = sum(
+            1
+            for grp in multi_groups
+            if len({bool(g.answer_grade and g.answer_grade.passed) for g in grp if g.execution_error is None}) > 1
+        )
+        pass_at_k = RatioMetric.from_counts(pass_k_hits, len(multi_groups))
+        flake_rate = RatioMetric.from_counts(flaked, len(multi_groups))
+
+    tool_items = [r for r in completed if r.tool_policy_passed is not None]
+    tool_policy_rate = (
+        RatioMetric.from_counts(sum(1 for r in tool_items if r.tool_policy_passed), len(tool_items))
+        if tool_items
+        else None
+    )
 
     return AggregatedMetrics(
         total_planned=effective_planned,
@@ -207,6 +241,7 @@ def aggregate_metrics(
         evidence_recall=ev_rec,
         evidence_exact_rate=ev_exact,
         retrieval_recall=ret_rec,
+        unavailable_evidence_count=unavailable_ev_count,
         correct_abstention_rate=RatioMetric.from_counts(correct_abstain, len(unanswerable)),
         unsupported_answer_rate=RatioMetric.from_counts(unsupported, len(unanswerable)),
         false_refusal_rate=RatioMetric.from_counts(false_refusals, len(answerable_scored)),
@@ -221,6 +256,9 @@ def aggregate_metrics(
         total_server_input_tokens=total_srv_in,
         total_server_output_tokens=total_srv_out,
         estimated_cost_usd=est_cost,
+        pass_at_k_rate=pass_at_k,
+        flake_rate=flake_rate,
+        tool_policy_pass_rate=tool_policy_rate,
         by_task_family={k: _slice_stats(v) for k, v in sorted(by_family.items())},
         by_position={k: _slice_stats(v) for k, v in sorted(by_pos.items())},
         by_length_ratio={k: _slice_stats(v) for k, v in sorted(by_len.items())},

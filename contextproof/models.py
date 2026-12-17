@@ -392,6 +392,7 @@ class AggregatedMetrics(BaseModel):
     evidence_recall: float | None = None
     evidence_exact_rate: RatioMetric | None = None
     retrieval_recall: float | None = None
+    unavailable_evidence_count: int = 0
     correct_abstention_rate: RatioMetric
     unsupported_answer_rate: RatioMetric
     false_refusal_rate: RatioMetric

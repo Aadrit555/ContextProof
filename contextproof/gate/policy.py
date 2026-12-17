@@ -62,6 +62,12 @@ def evaluate_policy(
         inconclusive_codes.append("INCOMPATIBLE_BASELINE")
         inconclusive_reasons.extend(comparison.incompatibility_reasons)
 
+    if policy.require_evidence_ids and metrics.unavailable_evidence_count > 0:
+        inconclusive_codes.append("EVIDENCE_UNAVAILABLE")
+        inconclusive_reasons.append(
+            f"{metrics.unavailable_evidence_count} answerable variant(s) omitted required evidence IDs."
+        )
+
     if inconclusive_codes:
         return Verdict(
             status=VerdictStatus.INCONCLUSIVE,
@@ -121,6 +127,14 @@ def evaluate_policy(
             block_codes.append("CRITICAL_CASE_REGRESSION")
             block_reasons.append(
                 "Critical case(s) regressed: " + ", ".join(comparison.critical_regressions)
+            )
+
+    if policy.require_tool_policy and metrics.tool_policy_pass_rate is not None:
+        t_val = metrics.tool_policy_pass_rate.value
+        if t_val is not None and t_val < 1.0:
+            block_codes.append("TOOL_POLICY_VIOLATION")
+            block_reasons.append(
+                f"Agent tool policy pass rate {t_val:.4f} < 1.0000."
             )
 
     if block_codes:
