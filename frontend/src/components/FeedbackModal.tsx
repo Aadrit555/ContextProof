@@ -5,14 +5,13 @@ import { formatUtmTag, type UtmParams } from "../utils/utm";
 export function FeedbackModal({ utm }: { utm: UtmParams }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [topic, setTopic] = useState("Regression / Bug Report");
   const [message, setMessage] = useState("");
-  const [envToken, setEnvToken] = useState("");
-  const [showToken, setShowToken] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successUrl, setSuccessUrl] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const hasDraft = Boolean(email.trim() || message.trim() || envToken.trim());
+  const hasDraft = Boolean(email.trim() || message.trim());
 
   const handleRequestClose = () => {
     if (hasDraft && !successUrl) {
@@ -24,8 +23,8 @@ export function FeedbackModal({ utm }: { utm: UtmParams }) {
 
   const resetAndClose = () => {
     setEmail("");
+    setTopic("Regression / Bug Report");
     setMessage("");
-    setEnvToken("");
     setError(null);
     setSuccessUrl(null);
     setConfirmDiscard(false);
@@ -48,17 +47,18 @@ export function FeedbackModal({ utm }: { utm: UtmParams }) {
 
     const utmNote = formatUtmTag(utm);
     const bodyLines = [
+      `Topic: ${topic}`,
+      "",
       message.trim(),
       "",
       email.trim() ? `Contact: ${email.trim()}` : null,
-      envToken.trim() ? `Target Token Env: ${envToken.trim()}` : null,
       utmNote ? `Source Attribution: ${utmNote}` : null,
     ]
       .filter((ln): ln is string => ln !== null)
       .join("\n");
 
     const issueHref = `${GITHUB_URL}/issues/new?title=${encodeURIComponent(
-      "[ContextProof] User Feedback"
+      `[ContextProof] ${topic}`
     )}&body=${encodeURIComponent(bodyLines)}`;
     setSuccessUrl(issueHref);
   };
@@ -68,7 +68,7 @@ export function FeedbackModal({ utm }: { utm: UtmParams }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Open Contact and Feedback modal"
+        aria-label="Contact / Issue feedback modal"
         className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 bg-white hover:bg-white/90 text-[#FF0000] font-semibold text-xs px-4 py-2.5 rounded-full shadow-lg ring-1 ring-black/15 transition-transform hover:-translate-y-0.5 cursor-pointer"
       >
         <span>Contact / Issue</span>
@@ -78,13 +78,13 @@ export function FeedbackModal({ utm }: { utm: UtmParams }) {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Contact & Issue Feedback"
+          aria-label="Contact & Feedback"
           className="no-print fixed inset-0 z-[75] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) handleRequestClose();
           }}
         >
-          <div className="w-full max-w-lg bg-[#FF0000] text-white rounded-2xl ring-2 ring-white/40 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg bg-[#FF0000] text-white rounded-2xl border border-white/60 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-serif italic text-2xl text-white">Contact &amp; Feedback</h3>
               <button
@@ -146,46 +146,38 @@ export function FeedbackModal({ utm }: { utm: UtmParams }) {
                   </div>
                 )}
 
-                <label className="block text-xs font-medium text-white/90">
+                <label className="block text-xs font-medium text-white/95">
                   Contact Email (optional)
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.dev"
-                    className="mt-1 w-full bg-black/25 border border-white/30 rounded-xl px-3 py-2 text-sm text-white placeholder:text-white/55 outline-none focus:border-white"
+                    className="mt-1 w-full bg-black/25 border border-white/35 rounded-xl px-3 py-2 text-sm text-white placeholder:text-white/60 outline-none focus:border-white"
                   />
                 </label>
 
-                <label className="block text-xs font-medium text-white/90">
-                  Reference Token / Header Label (never sent anywhere)
-                  <div className="mt-1 flex items-center gap-2">
-                    <input
-                      type={showToken ? "text" : "password"}
-                      value={envToken}
-                      onChange={(e) => setEnvToken(e.target.value)}
-                      placeholder="CONTEXTPROOF_API_KEY"
-                      className="w-full bg-black/25 border border-white/30 rounded-xl px-3 py-2 text-sm font-mono text-white placeholder:text-white/55 outline-none focus:border-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowToken((v) => !v)}
-                      aria-label={showToken ? "Hide reference value" : "Show reference value"}
-                      className="px-3 py-2 rounded-xl bg-black/30 hover:bg-black/45 border border-white/25 text-xs font-mono shrink-0 cursor-pointer"
-                    >
-                      {showToken ? "Hide" : "Show"}
-                    </button>
-                  </div>
+                <label className="block text-xs font-medium text-white/95">
+                  Topic
+                  <select
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    className="mt-1 w-full bg-[#B30000] border border-white/35 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-white cursor-pointer"
+                  >
+                    <option value="Regression / Bug Report">Regression / Bug Report</option>
+                    <option value="Endpoint / Gateway Config">Endpoint / Gateway Config</option>
+                    <option value="Feature Request">Feature Request</option>
+                  </select>
                 </label>
 
-                <label className="block text-xs font-medium text-white/90">
+                <label className="block text-xs font-medium text-white/95">
                   Message *
                   <textarea
                     rows={3}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Share a regression report, endpoint config question, or feature request..."
-                    className="mt-1 w-full bg-black/25 border border-white/30 rounded-xl px-3 py-2 text-sm text-white placeholder:text-white/55 outline-none focus:border-white"
+                    className="mt-1 w-full bg-black/25 border border-white/35 rounded-xl px-3 py-2 text-sm text-white placeholder:text-white/60 outline-none focus:border-white"
                   />
                 </label>
 
