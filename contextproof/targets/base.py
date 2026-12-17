@@ -55,3 +55,4 @@ class BaseTarget(ABC):
 
     def close(self) -> None:
         """Release underlying HTTP/transport resources."""
+        return None
