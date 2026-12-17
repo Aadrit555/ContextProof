@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Tab = "targets" | "preflight" | "runs";
 
@@ -47,9 +47,10 @@ export default function App() {
   const [baselineSaved, setBaselineSaved] = useState<string | null>(null);
   const [credAccount, setCredAccount] = useState("CONTEXTPROOF_API_KEY");
   const [credSecret, setCredSecret] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
   const [credStatus, setCredStatus] = useState<string | null>(null);
 
-  async function apiFetch(path: string, init: RequestInit = {}) {
+  const apiFetch = useCallback(async (path: string, init: RequestInit = {}) => {
     setErrorMsg(null);
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -64,16 +65,16 @@ export default function App() {
       throw new Error(data.detail || `HTTP ${resp.status}`);
     }
     return data;
-  }
+  }, []);
 
-  async function refreshDiscovery() {
+  const refreshDiscovery = useCallback(async () => {
     try {
       const data = await apiFetch("/api/targets/discover");
       setTargets(data.targets || []);
     } catch (e: any) {
       setErrorMsg(e.message);
     }
-  }
+  }, [apiFetch]);
 
   async function refreshRuns() {
     try {
@@ -138,6 +139,9 @@ export default function App() {
   }
 
   async function handleStop(runId: string) {
+    if (!window.confirm(`Stop active run ${runId}?`)) {
+      return;
+    }
     try {
       await apiFetch(`/api/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" });
     } catch (e: any) {
@@ -276,13 +280,23 @@ export default function App() {
                 </label>
                 <label className="text-xs font-medium text-neutral-600 flex-1 min-w-[200px]">
                   Secret Value
-                  <input
-                    type="password"
-                    value={credSecret}
-                    onChange={(e) => setCredSecret(e.target.value)}
-                    placeholder="sk-..."
-                    className="mt-1 w-full bg-white border border-neutral-300 rounded px-3 py-1.5 text-sm font-mono"
-                  />
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      type={showSecret ? "text" : "password"}
+                      value={credSecret}
+                      onChange={(e) => setCredSecret(e.target.value)}
+                      placeholder="sk-..."
+                      className="w-full bg-white border border-neutral-300 rounded px-3 py-1.5 text-sm font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSecret((v) => !v)}
+                      aria-label={showSecret ? "Hide secret value" : "Show secret value"}
+                      className="px-2.5 py-1.5 border border-neutral-300 bg-neutral-50 hover:bg-neutral-100 rounded text-xs font-medium text-neutral-700 shrink-0"
+                    >
+                      {showSecret ? "Hide" : "Show"}
+                    </button>
+                  </div>
                 </label>
                 <button
                   onClick={async () => {
