@@ -22,6 +22,8 @@ baseline_app = typer.Typer(help="Manage pinned evaluation baselines.")
 app.add_typer(baseline_app, name="baseline")
 targets_app = typer.Typer(help="Discover and inspect local targets (Ollama, Hermes Agent).")
 app.add_typer(targets_app, name="targets")
+suite_app = typer.Typer(help="Manage test suites and review drafted cases.")
+app.add_typer(suite_app, name="suite")
 
 
 @app.command()
@@ -355,6 +357,23 @@ def ui(
 
     typer.echo(f"Starting ContextProof local UI on http://127.0.0.1:{port}/ ...")
     launch_local_ui(config_path=config, port=port, open_browser=not no_open)
+
+
+@suite_app.command("approve")
+def suite_approve(
+    suite: Path = typer.Option(..., "--suite", "-s", help="Suite JSONL path."),
+    case_id: list[str] | None = typer.Option(None, "--case", help="Specific case_id(s) to approve."),
+    reviewer: str = typer.Option("operator", "--reviewer", help="Reviewer identity."),
+) -> None:
+    """Promote reviewed draft test cases to status='approved' for execution."""
+    from contextproof.authoring import approve_suite_cases
+
+    try:
+        count = approve_suite_cases(suite, case_ids=case_id or None, reviewer=reviewer)
+        typer.echo(f"Approved {count} draft test case(s) in {suite}")
+    except ContextProofError as exc:
+        typer.echo(f"Suite approve error: {exc}", err=True)
+        raise typer.Exit(code=exc.exit_code) from exc
 
 
 if __name__ == "__main__":
