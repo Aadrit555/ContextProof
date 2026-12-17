@@ -18,6 +18,8 @@ class StagedWorkspace:
 
     tier: IsolationTier
     workspace_dir: Path
+    container_runtime: str | None = None
+    container_command: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     watermark: str | None = None
 
@@ -65,6 +67,30 @@ def check_container_runtime() -> str | None:
     return None
 
 
+def build_container_command(
+    runtime: str,
+    workspace_dir: Path,
+    image: str = "python:3.11-slim",
+    command: list[str] | None = None,
+) -> list[str]:
+    """Construct locked-down container invocation args (read-only rootfs, no network)."""
+    cmd = [
+        runtime,
+        "run",
+        "--rm",
+        "--read-only",
+        "--network=none",
+        "-v",
+        f"{workspace_dir.resolve()}:/workspace:rw",
+        "-w",
+        "/workspace",
+        image,
+    ]
+    if command:
+        cmd.extend(command)
+    return cmd
+
+
 def stage_agent_workspace(
     tier: IsolationTier,
     spec: AgentTaskSpec | None = None,
@@ -75,13 +101,18 @@ def stage_agent_workspace(
     """Provision a clean temporary workspace according to the declared 3-tier isolation policy."""
     warnings: list[str] = []
     watermark: str | None = None
+    container_rt: str | None = None
 
     if tier == IsolationTier.CONTAINER_ISOLATED:
-        rt = runtime_probe if runtime_probe is not None else check_container_runtime()
-        if not rt:
+        container_rt = runtime_probe if runtime_probe is not None else check_container_runtime()
+        if not container_rt:
             raise SecurityError(
                 "IsolationTier.CONTAINER_ISOLATED requested, but neither Docker nor Podman daemon is reachable."
             )
+        warnings.append(
+            "Local workspace staged for container isolation; remote HTTP agent runtimes must "
+            "still enforce their own gateway containerization."
+        )
     elif tier == IsolationTier.WORKSPACE_RESTRICTED:
         warnings.append(
             "workspace_restricted runs inside a staged temporary directory with toolset policies; "
@@ -110,9 +141,16 @@ def stage_agent_workspace(
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(body, encoding="utf-8")
 
+    c_cmd = (
+        build_container_command(container_rt, tmp_dir)
+        if container_rt is not None
+        else []
+    )
     return StagedWorkspace(
         tier=tier,
         workspace_dir=tmp_dir,
+        container_runtime=container_rt,
+        container_command=c_cmd,
         warnings=warnings,
         watermark=watermark,
     )
