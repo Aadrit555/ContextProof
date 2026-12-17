@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-17)
+
+- **Headless Service & Concurrency (`service.py`)**: Extracted unified Python service orchestration shared by `cli.py` and `api.py`; added bounded `experiment.concurrency`, `trials_per_variant` (`pass_at_k_rate`, `flake_rate`), and `ExecutionMode` separation (`context_stress`, `application_eval`, `agent_eval`).
+- **Grader, Security & Persistence Hardening**: Enforced full `jsonschema` Draft 2020-12 contract validation, `strict_numeric` disambiguation, `gate.require_evidence_ids`, connect-time SSRF IP pinning (`ValidatingHTTPTransport`), literal secret scrubbing (`SecretRegistry`), SQLite `WAL` mode + `PRAGMA user_version` (`v2`) migrations, and baseline `model_revision`/`endpoint_identity`/`RUNTIME_MODEL_DRIFT` checks.
+- **Native Hermes Agent Adapter (`HermesAgentTarget`)**: Implemented `/v1/capabilities` negotiation, `/p/<profile>/` multi-profile routing, `/v1/runs` w/ `Idempotency-Key`, SSE `: keepalive` & preview parser, post-run `/api/sessions/{id}/messages` trace extraction w/ truncation detection, canonical `approval`, `stop`, and `resolve-unknown` recovery, plus `contextproof targets discover` / `hermes-setup-preview`.
+- **Loopback Control Plane & UI (`contextproof ui`)**: Added authenticated `127.0.0.1`-only FastAPI service (`contextproof/api.py`) with Origin/Host validation, background run supervision, SSE streaming, OS Keyring storage, and bundled React 19 + Vite workspace (`ui/` -> `contextproof/ui_dist/`).
+- **Isolation, Authoring & Cross-OS CI**: Added 3-tier agent workspace staging (`contextproof/execution/isolation.py`), gated draft suite authoring (`contextproof/authoring.py`, `suite approve`), `examples/agent_suite.jsonl`, `GenericAgentHTTPTarget` conformance contract, and multi-OS (`ubuntu`/`windows`/`macos`) GitHub Actions validation.
+
 ## 0.1.1 (2026-12-16)
 
 - **Reliability & Retries**: Added bounded retries with exponential backoff on `reader` targets for transient connection failures (`ConnectError`, `RemoteProtocolError`, `ReadError`, `WriteError`, `ConnectTimeout`) while keeping read/write timeouts, 4xx, permanent HTTP errors, and un-idempotent `application` POSTs non-retryable.
