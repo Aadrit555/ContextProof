@@ -45,6 +45,9 @@ export default function App() {
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [baselineSaved, setBaselineSaved] = useState<string | null>(null);
+  const [credAccount, setCredAccount] = useState("CONTEXTPROOF_API_KEY");
+  const [credSecret, setCredSecret] = useState("");
+  const [credStatus, setCredStatus] = useState<string | null>(null);
 
   async function apiFetch(path: string, init: RequestInit = {}) {
     setErrorMsg(null);
@@ -260,6 +263,56 @@ export default function App() {
                 {hermesPreview}
               </pre>
             )}
+            <div className="border border-neutral-200 p-4 rounded space-y-3">
+              <div className="text-sm font-medium">OS Keyring Credential Storage</div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-xs font-medium text-neutral-600 flex-1 min-w-[180px]">
+                  Account / Env Key
+                  <input
+                    value={credAccount}
+                    onChange={(e) => setCredAccount(e.target.value)}
+                    className="mt-1 w-full bg-white border border-neutral-300 rounded px-3 py-1.5 text-sm font-mono"
+                  />
+                </label>
+                <label className="text-xs font-medium text-neutral-600 flex-1 min-w-[200px]">
+                  Secret Value
+                  <input
+                    type="password"
+                    value={credSecret}
+                    onChange={(e) => setCredSecret(e.target.value)}
+                    placeholder="sk-..."
+                    className="mt-1 w-full bg-white border border-neutral-300 rounded px-3 py-1.5 text-sm font-mono"
+                  />
+                </label>
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await apiFetch("/api/credentials", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          service_name: "contextproof",
+                          account: credAccount,
+                          secret: credSecret,
+                        }),
+                      });
+                      setCredSecret("");
+                      setCredStatus(
+                        res.stored_in_keyring
+                          ? `Saved ${res.account} in OS keyring.`
+                          : `Keyring unavailable; export ${res.account} in environment.`
+                      );
+                    } catch (e: any) {
+                      setErrorMsg(e.message);
+                    }
+                  }}
+                  disabled={!credAccount.trim() || !credSecret.trim()}
+                  className="px-3 py-1.5 bg-neutral-900 disabled:opacity-40 text-white text-xs rounded"
+                >
+                  Save to Keyring
+                </button>
+              </div>
+              {credStatus && <div className="text-xs text-neutral-600">{credStatus}</div>}
+            </div>
           </section>
         )}
 
