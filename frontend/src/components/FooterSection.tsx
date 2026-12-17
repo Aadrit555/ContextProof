@@ -1,6 +1,14 @@
-import { GITHUB_URL, RELEASE_PAGE_URL, RELEASE_TAG } from "../data/showcaseContent";
+import {
+  GITHUB_URL,
+  LAST_UPDATED,
+  RELEASE_PAGE_URL,
+  RELEASE_TAG,
+} from "../data/showcaseContent";
+import { formatUtmTag, type UtmParams } from "../utils/utm";
 
-export function FooterSection() {
+export function FooterSection({ utm = {} }: { utm?: UtmParams }) {
+  const utmLabel = formatUtmTag(utm);
+
   return (
     <footer className="w-full bg-[#FF0000] border-t border-white/25 text-white py-12">
       <div className="max-w-[1600px] mx-auto px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
@@ -9,11 +17,23 @@ export function FooterSection() {
             context<span className="text-black font-semibold">.</span>proof
           </p>
           <p className="text-[13px] text-white/85 mt-1">
-            MIT License · Open-source long-context LLM evaluation &amp; CI regression gate.
+            MIT License · Updated {LAST_UPDATED} · Open-source long-context LLM evaluation &amp; CI
+            regression gate.
           </p>
+          {utmLabel && (
+            <p className="text-[11px] font-mono text-white/75 mt-1">
+              Session source: {utmLabel}
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[13px]">
+        <div className="no-print flex flex-wrap items-center gap-3 text-[13px]">
+          <a
+            href="#faq"
+            className="bg-black/25 hover:bg-black/40 border border-white/25 text-white px-4 py-2 rounded-full transition-colors"
+          >
+            FAQ
+          </a>
           <a
             href="/api/docs"
             target="_blank"
