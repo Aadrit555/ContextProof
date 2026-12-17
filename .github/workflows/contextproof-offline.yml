@@ -9,9 +9,11 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v7
@@ -24,4 +26,4 @@ jobs:
       - run: pytest
       - run: contextproof validate --config examples/contextproof.yaml
       - run: contextproof plan --profile pr-smoke --config examples/contextproof.yaml
-      - run: python -m build
+      - run: python -m build --wheel
