@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { EVALUATION_SCALE_TIERS } from "../data/showcaseContent";
+import SplitFlapText from "./SplitFlapText";
 import WakeSlider from "./WakeSlider";
 
 export function EvaluationScaleSection() {
@@ -40,11 +41,23 @@ export function EvaluationScaleSection() {
           className="bg-black/20 rounded-2xl ring-1 ring-white/25 p-6 md:p-8 space-y-8"
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/80">
+            <div className="space-y-3">
+              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/80 block">
                 Active Window Target
               </span>
-              <h3 className="text-2xl sm:text-3xl font-serif italic text-white mt-1">
+              <SplitFlapText
+                text={tier.label}
+                loop={false}
+                intro={false}
+                tileColor="#ffffff"
+                textColor="#000000"
+                fontSize="clamp(20px, 3vw, 34px)"
+                padTo={9}
+                gap={5}
+                tileRadius={6}
+                flipsPerChar={4}
+              />
+              <h3 className="text-xl sm:text-2xl font-serif italic text-white">
                 {tier.tokens.toLocaleString()} Tokens · {tier.profile}
               </h3>
             </div>
@@ -88,6 +101,33 @@ export function EvaluationScaleSection() {
                 return match ? `${Math.round(match.tokens / 1024)}K` : "4K";
               }}
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-black/25 rounded-xl p-4 ring-1 ring-white/15">
+              <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-white/75">
+                Token Safety Margin
+              </div>
+              <div className="text-xl font-semibold text-white mt-1">
+                +{tier.marginPct}% → {tier.effectiveTokens.toLocaleString()} eff.
+              </div>
+            </div>
+            <div className="bg-black/25 rounded-xl p-4 ring-1 ring-white/15">
+              <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-white/75">
+                Evidence Placement
+              </div>
+              <div className="text-xl font-semibold text-white mt-1">
+                {tier.positions.join(" · ")}
+              </div>
+            </div>
+            <div className="bg-black/25 rounded-xl p-4 ring-1 ring-white/15">
+              <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-white/75">
+                Gate Behavior
+              </div>
+              <div className="text-xl font-semibold text-white mt-1">
+                {tier.verdictHint}
+              </div>
+            </div>
           </div>
 
           <p className="text-sm text-white/90 font-light leading-relaxed">{tier.note}</p>
