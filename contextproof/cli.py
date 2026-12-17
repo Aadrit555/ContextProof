@@ -20,6 +20,8 @@ app = typer.Typer(
 )
 baseline_app = typer.Typer(help="Manage pinned evaluation baselines.")
 app.add_typer(baseline_app, name="baseline")
+targets_app = typer.Typer(help="Discover and inspect local targets (Ollama, Hermes Agent).")
+app.add_typer(targets_app, name="targets")
 
 
 @app.command()
@@ -311,6 +313,35 @@ def report(
     except ContextProofError as exc:
         typer.echo(f"Report error: {exc}", err=True)
         raise typer.Exit(code=exc.exit_code) from exc
+
+
+@targets_app.command("discover")
+def targets_discover() -> None:
+    """Read-only probe of standard loopback target ports (Hermes 8642, Ollama 11434)."""
+    from contextproof.targets.hermes_discovery import discover_local_targets
+
+    found = discover_local_targets()
+    if not found:
+        typer.echo("No local Hermes or Ollama targets detected on loopback defaults.")
+        return
+    for item in found:
+        models_str = f" models={','.join(item.models[:5])}" if item.models else ""
+        typer.echo(f"[{item.status}] {item.kind}: {item.url}{models_str}")
+        for note in item.notes:
+            typer.echo(f"  {note}")
+
+
+@targets_app.command("hermes-setup-preview")
+def hermes_setup_preview(
+    port: int = typer.Option(8642, "--port", help="Hermes API server port."),
+) -> None:
+    """Print non-destructive ~/.hermes/.env instructions without editing any file."""
+    import secrets
+
+    from contextproof.targets.hermes_discovery import preview_hermes_env_enable
+
+    sample_key = "cp_hermes_" + secrets.token_urlsafe(16)
+    typer.echo(preview_hermes_env_enable(sample_key, port=port))
 
 
 if __name__ == "__main__":
