@@ -46,7 +46,7 @@ const ALL_ENTRIES: SearchEntry[] = [
   })),
   ...FAQ_ITEMS.map((f) => ({
     id: `faq-${f.id}`,
-    category: "FAQ",
+    category: "More Info",
     title: f.question,
     detail: f.answer,
     href: "#faq",
@@ -118,7 +118,7 @@ export function SearchModal({
             type="search"
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
-            placeholder="Search CLI commands, exit codes, downloads, FAQs..."
+            placeholder="Search CLI commands, exit codes, downloads, more info..."
             className="flex-1 bg-transparent text-white placeholder:text-white/65 text-sm sm:text-base outline-none"
           />
           <button

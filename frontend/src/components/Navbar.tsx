@@ -7,7 +7,7 @@ const LINKS = [
   { href: "#scale", label: "Eval Scale" },
   { href: "#download", label: "Download" },
   { href: "#quickstart", label: "Quick Start" },
-  { href: "#faq", label: "FAQ" },
+  { href: "#faq", label: "More Info" },
 ];
 
 export function Navbar({

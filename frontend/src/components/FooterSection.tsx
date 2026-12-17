@@ -32,7 +32,7 @@ export function FooterSection({ utm = {} }: { utm?: UtmParams }) {
             href="#faq"
             className="bg-black/25 hover:bg-black/40 border border-white/25 text-white px-4 py-2 rounded-full transition-colors"
           >
-            FAQ
+            More Info
           </a>
           <a
             href="/api/docs"

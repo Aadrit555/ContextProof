@@ -18,8 +18,8 @@ export function FaqSection() {
               Architecture &amp; CI Contracts
             </p>
             <h2 className="font-serif italic text-[40px] sm:text-[52px] md:text-[64px] tracking-[-0.02em] leading-[1.02] text-white">
-              Frequently Asked{" "}
-              <span className="text-black">Questions.</span>
+              More{" "}
+              <span className="text-black">Informations.</span>
             </h2>
           </div>
           <div className="md:col-span-5 flex items-end">
