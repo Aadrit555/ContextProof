@@ -157,7 +157,8 @@ def discover_local_targets(*, timeout_seconds: float = 0.5) -> list[DiscoveredTa
                     auth_required=True,
                     notes=[
                         "Detected ~/.hermes directory, but API server is not listening on 127.0.0.1:8642. "
-                        "Enable API_SERVER_ENABLED=true and API_SERVER_KEY in ~/.hermes/.env, then run `hermes gateway`."
+                        "Enable API_SERVER_ENABLED=true and API_SERVER_KEY in ~/.hermes/.env, "
+                        "then run `hermes gateway`."
                     ],
                 )
             )
