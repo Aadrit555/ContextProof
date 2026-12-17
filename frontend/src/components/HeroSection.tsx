@@ -166,22 +166,32 @@ export function HeroSection() {
             className="pointer-events-none hidden lg:block absolute inset-0 w-full h-full z-10"
             preserveAspectRatio="none"
           >
+            <path
+              d="M 60 28 V 190 H 355"
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path
+              d="M 1340 28 V 190 H 1045"
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
             <motion.path
-              d="M 80 30 V 190 H 390"
-              stroke="rgba(255,255,255,0.65)"
-              strokeWidth="1.25"
+              d="M 60 28 V 190 H 355"
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth="1.5"
               style={reduced ? undefined : { pathLength: lineDraw }}
             />
             <motion.path
-              d="M 1320 30 V 190 H 1010"
-              stroke="rgba(255,255,255,0.65)"
-              strokeWidth="1.25"
+              d="M 1340 28 V 190 H 1045"
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth="1.5"
               style={reduced ? undefined : { pathLength: lineDraw }}
             />
-            <circle cx="80" cy="30" r="3.5" fill="white" />
-            <circle cx="390" cy="190" r="3.5" fill="white" />
-            <circle cx="1320" cy="30" r="3.5" fill="white" />
-            <circle cx="1010" cy="190" r="3.5" fill="white" />
+            <circle cx="60" cy="28" r="4" fill="white" />
+            <circle cx="355" cy="190" r="4" fill="white" />
+            <circle cx="1340" cy="28" r="4" fill="white" />
+            <circle cx="1045" cy="190" r="4" fill="white" />
           </svg>
 
           <motion.div
@@ -214,7 +224,7 @@ export function HeroSection() {
         {!reduced && (
           <motion.div
             style={{ opacity: cueOpacity }}
-            className="pointer-events-none text-center text-[11px] uppercase tracking-[0.26em] text-white/55 pt-2"
+            className="pointer-events-none text-center text-[11px] uppercase tracking-[0.26em] text-white/85 pt-2"
           >
             Scroll to reveal ↓
           </motion.div>
