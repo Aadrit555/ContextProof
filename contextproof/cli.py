@@ -344,5 +344,18 @@ def hermes_setup_preview(
     typer.echo(preview_hermes_env_enable(sample_key, port=port))
 
 
+@app.command()
+def ui(
+    config: Path | None = typer.Option(None, "--config", "-c", help="Default Config YAML path."),
+    port: int = typer.Option(8765, "--port", help="Loopback HTTP port."),
+    no_open: bool = typer.Option(False, "--no-open", help="Do not auto-open browser."),
+) -> None:
+    """Launch the local ContextProof FastAPI + browser UI on 127.0.0.1."""
+    from contextproof.api import launch_local_ui
+
+    typer.echo(f"Starting ContextProof local UI on http://127.0.0.1:{port}/ ...")
+    launch_local_ui(config_path=config, port=port, open_browser=not no_open)
+
+
 if __name__ == "__main__":
     app()
