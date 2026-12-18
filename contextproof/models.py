@@ -428,6 +428,16 @@ class PairedDelta(BaseModel):
     latency_delta_ms: float | None = None
 
 
+class FamilyComparisonDelta(BaseModel):
+    family: str
+    paired_count: int = 0
+    baseline_accuracy: float | None = None
+    candidate_accuracy: float | None = None
+    accuracy_delta: float | None = None
+    regressed_count: int = 0
+    improved_count: int = 0
+
+
 class ComparisonSummary(BaseModel):
     compatible: bool
     incompatibility_reasons: list[str] = Field(default_factory=list)
@@ -438,6 +448,7 @@ class ComparisonSummary(BaseModel):
     unmatched_candidate_count: int = 0
     accuracy_delta: float | None = None
     evidence_recall_delta: float | None = None
+    per_family_deltas: dict[str, FamilyComparisonDelta] = Field(default_factory=dict)
     regressions: list[PairedDelta] = Field(default_factory=list)
     critical_regressions: list[str] = Field(default_factory=list)
 
