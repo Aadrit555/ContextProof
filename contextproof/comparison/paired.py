@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from contextproof.comparison.baseline import BaselineArtifact, check_compatibility
 from contextproof.models import (
     AggregatedMetrics,
     ComparisonSummary,
+    FamilyComparisonDelta,
     PairedDelta,
     RunManifest,
     Severity,
@@ -65,12 +68,15 @@ def calculate_deltas(
 
     regressions: list[PairedDelta] = []
     critical_regressions: list[str] = []
+    family_pairs: dict[str, list[tuple[VariantResult, VariantResult, bool, bool]]] = defaultdict(list)
 
     for b, c in pairs:
         b_pass = b.answer_grade.passed if b.answer_grade else None
         c_pass = c.answer_grade.passed if c.answer_grade else None
         regressed = (b_pass is True) and (c_pass is False)
         improved = (b_pass is False) and (c_pass is True)
+        if b_pass is not None and c_pass is not None:
+            family_pairs[c.task_family.value].append((b, c, regressed, improved))
         b_rec = b.evidence_grade.recall if b.evidence_grade and b.evidence_grade.available else None
         c_rec = c.evidence_grade.recall if c.evidence_grade and c.evidence_grade.available else None
         lat_delta = (
@@ -93,6 +99,21 @@ def calculate_deltas(
             regressions.append(delta)
             if c.severity == Severity.CRITICAL:
                 critical_regressions.append(c.variant_key)
+
+    per_family_deltas: dict[str, FamilyComparisonDelta] = {}
+    for family, items in sorted(family_pairs.items()):
+        n_fam = len(items)
+        b_acc = round(sum(1 for b, _, _, _ in items if b.answer_grade and b.answer_grade.passed) / n_fam, 4)
+        c_acc = round(sum(1 for _, c, _, _ in items if c.answer_grade and c.answer_grade.passed) / n_fam, 4)
+        per_family_deltas[family] = FamilyComparisonDelta(
+            family=family,
+            paired_count=n_fam,
+            baseline_accuracy=b_acc,
+            candidate_accuracy=c_acc,
+            accuracy_delta=round(c_acc - b_acc, 4),
+            regressed_count=sum(1 for _, _, reg, _ in items if reg),
+            improved_count=sum(1 for _, _, _, imp in items if imp),
+        )
 
     acc_delta: float | None = None
     if (
@@ -124,6 +145,7 @@ def calculate_deltas(
         unmatched_candidate_count=unmatched_cand,
         accuracy_delta=acc_delta,
         evidence_recall_delta=ev_delta,
+        per_family_deltas=per_family_deltas,
         regressions=regressions,
         critical_regressions=critical_regressions,
     )
