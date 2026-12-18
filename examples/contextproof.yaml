@@ -41,9 +41,19 @@ comparison:
 gate:
   require_complete_coverage: true
   fail_on_critical_case_regression: true
+  require_baseline_or_floor: true
+  min_answer_accuracy: 0.70
+  min_format_validity: 0.80
+  min_abstention_rate: 0.90
   max_accuracy_drop: 0.05
+  max_family_accuracy_drop: 0.10
   max_evidence_recall_drop: 0.05
   max_unsupported_answer_rate: 0.0
+  per_family_min_accuracy:
+    single_fact: 0.80
+    multi_hop: 0.50
+    revision_conflict: 0.50
+    abstention: 0.90
 
 report:
   output_dir: ../artifacts

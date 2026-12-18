@@ -92,7 +92,12 @@ experiment:
 gate:
   require_complete_coverage: true
   fail_on_critical_case_regression: true
+  require_baseline_or_floor: true
+  min_answer_accuracy: 0.70
   max_accuracy_drop: 0.05
+  max_family_accuracy_drop: 0.10
+  per_family_min_accuracy:
+    single_fact: 0.80
 
 report:
   output_dir: ./artifacts
