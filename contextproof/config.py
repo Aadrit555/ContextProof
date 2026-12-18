@@ -13,7 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from contextproof.errors import ConfigError
-from contextproof.models import FillerProfile, IsolationTier, ProvenanceLevel
+from contextproof.models import FillerProfile, IsolationTier, ProvenanceLevel, TaskFamily
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -151,12 +151,49 @@ class GateConfig(StrictModel):
     require_evidence_ids: bool = False
     require_tool_policy: bool = True
     fail_on_critical_case_regression: bool = True
+    require_baseline_or_floor: bool = False
     min_answer_accuracy: float | None = None
+    min_format_validity: float | None = None
+    min_abstention_rate: float | None = None
     max_accuracy_drop: float = 0.05
+    max_family_accuracy_drop: float | None = 0.05
     max_evidence_recall_drop: float = 0.05
     max_unsupported_answer_rate: float | None = 0.0
     per_family_min_accuracy: dict[str, float] = Field(default_factory=dict)
+    per_family_max_accuracy_drop: dict[str, float] = Field(default_factory=dict)
     advisory_mode: bool = False
+
+    @model_validator(mode="after")
+    def _check_gate_bounds(self) -> GateConfig:
+        valid_families = {f.value for f in TaskFamily}
+        unit_fields = {
+            "min_answer_accuracy": self.min_answer_accuracy,
+            "min_format_validity": self.min_format_validity,
+            "min_abstention_rate": self.min_abstention_rate,
+            "max_accuracy_drop": self.max_accuracy_drop,
+            "max_family_accuracy_drop": self.max_family_accuracy_drop,
+            "max_evidence_recall_drop": self.max_evidence_recall_drop,
+            "max_unsupported_answer_rate": self.max_unsupported_answer_rate,
+        }
+        for name, val in unit_fields.items():
+            if val is not None and not (0.0 <= val <= 1.0):
+                raise ValueError(f"{name} must be in [0.0, 1.0], got {val}")
+
+        for mapping_name, mapping in (
+            ("per_family_min_accuracy", self.per_family_min_accuracy),
+            ("per_family_max_accuracy_drop", self.per_family_max_accuracy_drop),
+        ):
+            for family, threshold in mapping.items():
+                if family not in valid_families:
+                    raise ValueError(
+                        f"{mapping_name} contains unknown task_family '{family}'; "
+                        f"expected one of {sorted(valid_families)}"
+                    )
+                if not (0.0 <= threshold <= 1.0):
+                    raise ValueError(
+                        f"{mapping_name}['{family}'] must be in [0.0, 1.0], got {threshold}"
+                    )
+        return self
 
 
 class PricingConfig(StrictModel):
