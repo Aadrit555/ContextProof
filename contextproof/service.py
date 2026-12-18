@@ -96,15 +96,29 @@ def compute_prompt_template_hash(cases: list[TestCase]) -> str:
     return hashlib.sha256(json.dumps(templates, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
+def _apply_model_overrides(
+    config: ContextProofConfig,
+    model_overrides: dict[str, Any] | None,
+) -> ContextProofConfig:
+    if not model_overrides:
+        return config
+    updates = {k: v for k, v in model_overrides.items() if v is not None}
+    if not updates:
+        return config
+    updated_model = config.model.model_copy(update=updates)
+    return config.model_copy(update={"model": updated_model})
+
+
 def load_and_prepare(
     config_path: Path,
     *,
     strict_env: bool = False,
     allow_drafts: bool = False,
     env: dict[str, str] | None = None,
+    model_overrides: dict[str, Any] | None = None,
 ) -> PreparedProject:
     """Load YAML config, resolve env refs, validate semantic/suite/corpus contracts."""
-    raw_cfg = load_config(config_path)
+    raw_cfg = _apply_model_overrides(load_config(config_path), model_overrides)
     cfg, unresolved = resolve_env_refs(raw_cfg, strict=False, env=env)
     base_dir = config_path.resolve().parent
     warnings = validate_config(cfg, base_dir=base_dir, require_resolved_model=strict_env)
@@ -128,9 +142,15 @@ def plan_project(
     *,
     profile: str | None = None,
     allow_drafts: bool = False,
+    model_overrides: dict[str, Any] | None = None,
 ) -> tuple[PreparedProject, RunPlan]:
     """Generate a zero-spend RunPlan from a config file."""
-    prep = load_and_prepare(config_path, strict_env=False, allow_drafts=allow_drafts)
+    prep = load_and_prepare(
+        config_path,
+        strict_env=False,
+        allow_drafts=allow_drafts,
+        model_overrides=model_overrides,
+    )
     tok = load_tokenizer(prep.config.model.tokenizer, revision=prep.config.model.tokenizer_revision)
     run_plan = build_run_plan(
         prep.config,
@@ -245,9 +265,15 @@ def run_project(
     on_run_started: Callable[[RunManifest, RunPlan, int, int], None] | None = None,
     target_override: BaseTarget | None = None,
     env: dict[str, str] | None = None,
+    model_overrides: dict[str, Any] | None = None,
 ) -> RunExecutionResult:
     """Execute or resume a full evaluation run, grade, compare, gate, and write artifacts."""
-    prep = load_and_prepare(config_path, strict_env=True, env=env)
+    prep = load_and_prepare(
+        config_path,
+        strict_env=True,
+        env=env,
+        model_overrides=model_overrides,
+    )
     cfg = prep.config
     base_dir = prep.base_dir
     tok = load_tokenizer(cfg.model.tokenizer, revision=cfg.model.tokenizer_revision)
