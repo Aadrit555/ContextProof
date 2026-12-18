@@ -6,8 +6,8 @@ import WakeSlider from "./WakeSlider";
 
 export function EvaluationScaleSection() {
   const reduced = useReducedMotion();
-  const [tierIndex, setTierIndex] = useState(1); // Default: 4096 (verified RTX 3050 A run)
-  const tier = EVALUATION_SCALE_TIERS[tierIndex] ?? EVALUATION_SCALE_TIERS[1];
+  const [tierIndex, setTierIndex] = useState(0); // Default: 2048 (verified Qwen2.5-1.5B-Instruct run)
+  const tier = EVALUATION_SCALE_TIERS[tierIndex] ?? EVALUATION_SCALE_TIERS[0];
 
   return (
     <section
@@ -133,10 +133,7 @@ export function EvaluationScaleSection() {
           <p className="text-sm text-white/95 font-light leading-relaxed">{tier.note}</p>
 
           <div className="border-t border-white/20 pt-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center text-xs font-mono">
-            <div className="md:col-span-5 text-white/85">
-              Verified RTX 3050 A Run (<code className="text-white">Qwen2-0.5B</code> vs{" "}
-              <code className="text-white">Qwen2.5-0.5B-Instruct</code>)
-            </div>
+            <div className="md:col-span-5 text-white/85">{tier.verifiedTarget}</div>
             <div className="md:col-span-7 flex flex-wrap gap-3 md:justify-end">
               <span className="px-3 py-1 rounded-full bg-white text-[#FF0000] font-semibold">
                 {tier.singleFactAcc}
@@ -145,7 +142,7 @@ export function EvaluationScaleSection() {
                 {tier.midContextDip}
               </span>
               <span className="px-3 py-1 rounded-full bg-black/30 text-white border border-white/25">
-                105,867 actual vs 101,076 est (+4.74%)
+                {tier.tokenDrift}
               </span>
             </div>
           </div>
