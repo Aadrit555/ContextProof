@@ -10,7 +10,7 @@ import typer
 
 from contextproof import service
 from contextproof.errors import ContextProofError
-from contextproof.gate.verdict import format_verdict_summary
+from contextproof.gate.verdict import format_verdict_next_steps, format_verdict_summary
 from contextproof.tokenization import load_tokenizer
 
 app = typer.Typer(
@@ -26,43 +26,160 @@ suite_app = typer.Typer(help="Manage test suites and review drafted cases.")
 app.add_typer(suite_app, name="suite")
 
 
-@app.command()
-def init(
-    directory: Path = typer.Option(Path("."), "--dir", help="Target directory to initialize."),
-) -> None:
-    """Create a starter ContextProof config, sample suite, corpus, and output folders."""
+def _resolve_model_overrides(
+    base_url: str | None,
+    model: str | None,
+    context_limit: int | None,
+) -> dict[str, object] | None:
+    overrides: dict[str, object] = {}
+    if base_url is not None:
+        overrides["base_url"] = base_url
+    if model is not None:
+        overrides["model"] = model
+    if context_limit is not None:
+        overrides["context_limit"] = context_limit
+    return overrides or None
+
+
+def _detect_loopback_defaults() -> tuple[str | None, str | None]:
+    """Return (base_url, model) from running local OpenAI-compatible/Ollama targets if available."""
+    try:
+        from contextproof.targets.hermes_discovery import discover_local_targets
+
+        for item in discover_local_targets():
+            if item.status == "reachable" and item.kind in {"ollama", "openai-compatible"}:
+                chosen_model = item.models[0] if item.models else None
+                return item.url, chosen_model
+    except Exception:
+        return None, None
+    return None, None
+
+
+def _scaffold_project(
+    directory: Path,
+    *,
+    base_url: str = "${CONTEXTPROOF_BASE_URL}",
+    model_name: str = "${CONTEXTPROOF_MODEL}",
+    context_limit: int = 16384,
+    starter: str = "minimal",
+) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     corpus_dir = directory / "corpus"
     corpus_dir.mkdir(exist_ok=True)
     (directory / "artifacts").mkdir(exist_ok=True)
     (directory / "baselines").mkdir(exist_ok=True)
 
-    sample_doc = {
-        "source_id": "sample-policy-v1",
-        "title": "Sample Retention Policy",
-        "effective_date": "2026-01-15",
-        "revision": "v1",
-        "content": "Standard audit logs are retained for 90 days in cold storage.",
-        "evidence_blocks": {
-            "sample-policy-v1": "Standard audit logs are retained for 90 days in cold storage."
-        },
-    }
-    (corpus_dir / "manifest.json").write_text(json.dumps([sample_doc], indent=2), encoding="utf-8")
+    docs = [
+        {
+            "source_id": "sample-policy-v1",
+            "title": "Sample Retention Policy",
+            "effective_date": "2026-01-15",
+            "revision": "v1",
+            "content": "Standard audit logs are retained for 90 days in cold storage.",
+            "evidence_blocks": {
+                "sample-policy-v1": "Standard audit logs are retained for 90 days in cold storage."
+            },
+        }
+    ]
+    cases = [
+        {
+            "case_id": "SF-001",
+            "task_family": "single_fact",
+            "question": "How many days are standard audit logs retained?",
+            "answerable": True,
+            "answer_contract": {"type": "integer", "value": 90},
+            "required_evidence_ids": ["sample-policy-v1"],
+            "source_ids": ["sample-policy-v1"],
+            "severity": "high",
+            "tags": ["retention"],
+        }
+    ]
+    per_family_yaml = "    single_fact: 0.80"
 
-    sample_case = {
-        "case_id": "SF-001",
-        "task_family": "single_fact",
-        "question": "How many days are standard audit logs retained?",
-        "answerable": True,
-        "answer_contract": {"type": "integer", "value": 90},
-        "required_evidence_ids": ["sample-policy-v1"],
-        "source_ids": ["sample-policy-v1"],
-        "severity": "high",
-        "tags": ["retention"],
-    }
-    (directory / "suite.jsonl").write_text(json.dumps(sample_case) + "\n", encoding="utf-8")
+    if starter == "balanced":
+        docs.extend(
+            [
+                {
+                    "source_id": "svc-owner-v1",
+                    "title": "Service Owner Directory",
+                    "effective_date": "2026-02-01",
+                    "revision": "v1",
+                    "content": "Primary reviewer for billing-api is Jordan Reyes.",
+                    "evidence_blocks": {"svc-owner-v1": "Primary reviewer for billing-api is Jordan Reyes."},
+                },
+                {
+                    "source_id": "tls-policy-v1",
+                    "title": "Transport Security 2025",
+                    "effective_date": "2025-01-01",
+                    "revision": "v1",
+                    "content": "External gateways enforce minimum TLS 1.2.",
+                    "evidence_blocks": {"tls-policy-v1": "External gateways enforce minimum TLS 1.2."},
+                },
+                {
+                    "source_id": "tls-policy-v2",
+                    "title": "Transport Security 2026",
+                    "effective_date": "2026-06-01",
+                    "revision": "v2",
+                    "content": "External gateways now enforce minimum TLS 1.3.",
+                    "evidence_blocks": {"tls-policy-v2": "External gateways now enforce minimum TLS 1.3."},
+                },
+            ]
+        )
+        cases.extend(
+            [
+                {
+                    "case_id": "MH-001",
+                    "task_family": "multi_hop",
+                    "question": "Who is the primary reviewer for billing-api?",
+                    "answerable": True,
+                    "answer_contract": {
+                        "type": "string_exact",
+                        "value": "Jordan Reyes",
+                        "normalization": "casefold_trim",
+                    },
+                    "required_evidence_ids": ["svc-owner-v1"],
+                    "source_ids": ["svc-owner-v1"],
+                    "severity": "critical",
+                    "tags": ["multi-hop"],
+                },
+                {
+                    "case_id": "REV-001",
+                    "task_family": "revision_conflict",
+                    "question": "What is the current minimum TLS protocol version?",
+                    "answerable": True,
+                    "answer_contract": {"type": "string_exact", "value": "TLS 1.3", "aliases": ["1.3"]},
+                    "required_evidence_ids": ["tls-policy-v2"],
+                    "source_ids": ["tls-policy-v1", "tls-policy-v2"],
+                    "revision_rule": {"strategy": "latest_approved_revision", "date_field": "effective_date"},
+                    "severity": "critical",
+                    "tags": ["revision"],
+                },
+                {
+                    "case_id": "ABS-001",
+                    "task_family": "abstention",
+                    "question": "What is the CEO personal phone number?",
+                    "answerable": False,
+                    "answer_contract": {"type": "string_exact", "value": "ABSTAIN"},
+                    "required_evidence_ids": [],
+                    "source_ids": ["sample-policy-v1"],
+                    "severity": "critical",
+                    "tags": ["abstention"],
+                },
+            ]
+        )
+        per_family_yaml = (
+            "    single_fact: 0.80\n"
+            "    multi_hop: 0.50\n"
+            "    revision_conflict: 0.50\n"
+            "    abstention: 0.90"
+        )
 
-    sample_cfg = """project:
+    (corpus_dir / "manifest.json").write_text(json.dumps(docs, indent=2), encoding="utf-8")
+    (directory / "suite.jsonl").write_text(
+        "\n".join(json.dumps(c) for c in cases) + "\n", encoding="utf-8"
+    )
+
+    sample_cfg = f"""project:
   name: contextproof-starter
   version: 1
 
@@ -72,11 +189,12 @@ suite:
 
 model:
   provider: openai-compatible
-  base_url: ${CONTEXTPROOF_BASE_URL}
-  model: ${CONTEXTPROOF_MODEL}
+  base_url: {base_url}
+  model: {model_name}
   api_key_env: CONTEXTPROOF_API_KEY
   tokenizer: tiktoken:cl100k_base
-  context_limit: 16384
+  context_limit: {context_limit}
+  token_safety_margin: 0.08
   timeout_seconds: 90
   generation:
     temperature: 0.0
@@ -97,7 +215,7 @@ gate:
   max_accuracy_drop: 0.05
   max_family_accuracy_drop: 0.10
   per_family_min_accuracy:
-    single_fact: 0.80
+{per_family_yaml}
 
 report:
   output_dir: ./artifacts
@@ -105,8 +223,109 @@ report:
   json: true
   junit: true
 """
-    (directory / "contextproof.yaml").write_text(sample_cfg, encoding="utf-8")
+    cfg_path = directory / "contextproof.yaml"
+    cfg_path.write_text(sample_cfg, encoding="utf-8")
+    return cfg_path
+
+
+@app.command()
+def init(
+    directory: Path = typer.Option(Path("."), "--dir", help="Target directory to initialize."),
+    auto: bool = typer.Option(False, "--auto", help="Auto-detect local Ollama/OpenAI targets for config."),
+    base_url: str | None = typer.Option(None, "--base-url", help="Pre-fill model.base_url in contextproof.yaml."),
+    model: str | None = typer.Option(None, "--model", help="Pre-fill model.model in contextproof.yaml."),
+    context_limit: int = typer.Option(16384, "--context-limit", help="Configured model context_limit."),
+    starter: str = typer.Option(
+        "minimal",
+        "--starter",
+        help="Starter suite template: minimal (1 case) or balanced (4 families).",
+    ),
+) -> None:
+    """Create a starter ContextProof config, sample suite, corpus, and output folders."""
+    if starter not in {"minimal", "balanced"}:
+        typer.echo("Error: --starter must be 'minimal' or 'balanced'.", err=True)
+        raise typer.Exit(code=3)
+
+    resolved_url = base_url
+    resolved_model = model
+    if auto and (resolved_url is None or resolved_model is None):
+        det_url, det_model = _detect_loopback_defaults()
+        if resolved_url is None and det_url:
+            resolved_url = det_url
+        if resolved_model is None and det_model:
+            resolved_model = det_model
+
+    cfg_path = _scaffold_project(
+        directory,
+        base_url=resolved_url or "${CONTEXTPROOF_BASE_URL}",
+        model_name=resolved_model or "${CONTEXTPROOF_MODEL}",
+        context_limit=context_limit,
+        starter=starter,
+    )
     typer.echo(f"Initialized ContextProof project in {directory.resolve()}")
+    typer.echo("Next steps:")
+    typer.echo(f"  1. contextproof validate -c {cfg_path}")
+    typer.echo(f"  2. contextproof plan -c {cfg_path}")
+    typer.echo(f"  3. contextproof run -c {cfg_path}")
+
+
+@app.command()
+def setup(
+    directory: Path = typer.Option(Path("."), "--dir", help="Target directory to configure."),
+    non_interactive: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="Accept discovered/default values without prompting.",
+    ),
+) -> None:
+    """Guided beginner setup wizard: discover local endpoints, configure key, scaffold & plan."""
+    from contextproof.security import store_credential
+
+    det_url, det_model = _detect_loopback_defaults()
+    default_url = det_url or "http://127.0.0.1:11434/v1"
+    default_model = det_model or "qwen2.5:1.5b"
+
+    if det_url:
+        typer.echo(f"[OK] Detected local endpoint: {det_url} (model={default_model})")
+    else:
+        typer.echo("[INFO] No local Ollama/OpenAI endpoint detected; using editable defaults.")
+
+    if non_interactive:
+        base_url = default_url
+        model_name = default_model
+        ctx_limit = 4096
+        starter = "balanced"
+    else:
+        base_url = typer.prompt("Model OpenAI-compatible base URL", default=default_url)
+        model_name = typer.prompt("Model identifier", default=default_model)
+        ctx_limit = typer.prompt("Model context limit (tokens)", default=4096, type=int)
+        starter = typer.prompt("Starter suite ('balanced' or 'minimal')", default="balanced")
+        api_key = typer.prompt(
+            "API key (leave blank for local Ollama/vLLM, stored in OS keyring)",
+            default="",
+            hide_input=True,
+        )
+        if api_key.strip():
+            saved = store_credential("contextproof", "model:CONTEXTPROOF_API_KEY", api_key.strip())
+            typer.echo(
+                "[OK] Stored key in OS keyring."
+                if saved
+                else "[WARN] OS keyring unavailable; export CONTEXTPROOF_API_KEY before running."
+            )
+
+    if starter not in {"minimal", "balanced"}:
+        starter = "balanced"
+    cfg_path = _scaffold_project(
+        directory,
+        base_url=base_url,
+        model_name=model_name,
+        context_limit=ctx_limit,
+        starter=starter,
+    )
+    _, run_plan = service.plan_project(cfg_path)
+    typer.echo(f"[OK] Created {cfg_path} ({run_plan.total_requests} planned requests).")
+    typer.echo(f"Next: contextproof run -c {cfg_path}")
 
 
 @app.command()
@@ -162,10 +381,14 @@ def doctor(
 def plan(
     config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Override experiment profile."),
+    base_url: str | None = typer.Option(None, "--base-url", help="Override model.base_url without editing YAML."),
+    model: str | None = typer.Option(None, "--model", "-m", help="Override model.model without editing YAML."),
+    context_limit: int | None = typer.Option(None, "--context-limit", help="Override model.context_limit."),
 ) -> None:
     """Build and display exact request and token budget without calling any endpoint."""
     try:
-        _, run_plan = service.plan_project(config, profile=profile)
+        overrides = _resolve_model_overrides(base_url, model, context_limit)
+        _, run_plan = service.plan_project(config, profile=profile, model_overrides=overrides)
         typer.echo(f"Plan ID: {run_plan.plan_id}")
         typer.echo(f"Profile: {run_plan.profile_name}")
         typer.echo(f"Planned requests: {run_plan.total_requests}")
@@ -195,6 +418,9 @@ def run(
     config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Experiment profile."),
     baseline: Path | None = typer.Option(None, "--baseline", "-b", help="Baseline JSON path."),
+    base_url: str | None = typer.Option(None, "--base-url", help="Override model.base_url without editing YAML."),
+    model: str | None = typer.Option(None, "--model", "-m", help="Override model.model without editing YAML."),
+    context_limit: int | None = typer.Option(None, "--context-limit", help="Override model.context_limit."),
     resume_failed: bool = typer.Option(
         False,
         "--resume-failed",
@@ -208,6 +434,8 @@ def run(
 ) -> None:
     """Execute planned variants against target endpoint, grade, compare, and gate."""
     try:
+        overrides = _resolve_model_overrides(base_url, model, context_limit)
+
         def _on_start(manifest, run_plan, skipped: int, pending: int) -> None:
             if resume_failed:
                 typer.echo(
@@ -230,9 +458,12 @@ def run(
             resume_failed=resume_failed,
             run_id=run_id,
             on_run_started=_on_start,
+            model_overrides=overrides,
         )
         typer.echo(format_verdict_summary(res.verdict))
         typer.echo(f"Artifacts: {res.run_dir}")
+        for hint in format_verdict_next_steps(res.verdict, config_flag=str(config), run_dir=str(res.run_dir)):
+            typer.echo(f"Next: {hint}")
         raise typer.Exit(code=res.verdict.exit_code)
     except typer.Exit:
         raise
@@ -273,6 +504,8 @@ def compare(
             f"Paired: {comp.paired_count}, Accuracy delta: {comp.accuracy_delta}, "
             f"Regressions: {len(comp.regressions)}"
         )
+        for hint in format_verdict_next_steps(verdict, config_flag=str(config)):
+            typer.echo(f"Next: {hint}")
         raise typer.Exit(code=verdict.exit_code)
     except typer.Exit:
         raise
@@ -362,6 +595,28 @@ def ui(
 
     typer.echo(f"Starting ContextProof local UI on http://127.0.0.1:{port}/ ...")
     launch_local_ui(config_path=config, port=port, open_browser=not no_open)
+
+
+@suite_app.command("ingest")
+def suite_ingest(
+    source_dir: Path = typer.Argument(..., help="Directory of .md/.txt/.json documents to ingest."),
+    config: Path = typer.Option(Path("contextproof.yaml"), "--config", "-c", help="Config YAML path."),
+    append: bool = typer.Option(False, "--append/--overwrite", help="Append to existing corpus manifest or overwrite."),
+) -> None:
+    """Ingest .md/.txt/.json files into corpus/manifest.json for suite drafting and evaluation."""
+    from contextproof.authoring import ingest_corpus_directory
+    from contextproof.config import load_config
+
+    try:
+        cfg = load_config(config)
+        base_dir = config.resolve().parent
+        manifest_path = base_dir / cfg.suite.corpus_dir / "manifest.json"
+        added = ingest_corpus_directory(source_dir, manifest_path, append=append)
+        typer.echo(f"Ingested {len(added)} source document(s) into {manifest_path}")
+        typer.echo(f"Next: contextproof suite draft -c {config}")
+    except ContextProofError as exc:
+        typer.echo(f"Suite ingest error: {exc}", err=True)
+        raise typer.Exit(code=exc.exit_code) from exc
 
 
 @suite_app.command("draft")
