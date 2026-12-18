@@ -216,6 +216,10 @@ class SecretRegistry:
         for prof in (getattr(config, "positional_profiles", None) or {}).values():
             env_names.add(prof.api_key_env)
         reg.register_env_vars(env_names, env=env)
+        for env_name in env_names:
+            kr_secret = load_credential("contextproof", f"model:{env_name}")
+            if kr_secret:
+                reg.register_value(kr_secret)
         return reg
 
     def scrub_text(self, text: str | None) -> str | None:

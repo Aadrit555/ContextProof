@@ -11,7 +11,7 @@ import httpx
 
 from contextproof.config import ModelConfig
 from contextproof.errors import TargetError
-from contextproof.security import ValidatingHTTPTransport, validate_url
+from contextproof.security import ValidatingHTTPTransport, load_credential, validate_url
 from contextproof.targets.base import BaseTarget, TargetRequest, TargetResponse
 
 
@@ -131,7 +131,9 @@ class OpenAICompatibleTarget(BaseTarget):
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
-        api_key = os.environ.get(self.config.api_key_env, "")
+        api_key = os.environ.get(self.config.api_key_env, "") or (
+            load_credential("contextproof", f"model:{self.config.api_key_env}") or ""
+        )
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         return headers
