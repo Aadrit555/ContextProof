@@ -113,7 +113,7 @@ export const EVALUATION_SCALE_TIERS = [
     positions: ["10%", "50%", "90%"],
     singleFactAcc: "100% SF-002 & ABS-001",
     midContextDip: "20% Ans · 83.3% Fmt",
-    verdictHint: "PASS exit=0 (36/36 cov)",
+    verdictHint: "BLOCK exit=1 (MH/REV 0%)",
     verifiedTarget: "Verified RTX 3050 A Run (Qwen/Qwen2.5-1.5B-Instruct · evaluate.md)",
     tokenDrift: "52,855 actual vs 50,408 est (+4.86%)",
     note: "Real 37-req pr-smoke run: 6/6 SF-002 & 6/6 ABS-001 ('Insufficient evidence.'), 0/24 Multi-Hop/Revision ceiling, p50 6.75s.",
